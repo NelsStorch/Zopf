@@ -42,13 +42,26 @@ const SLIP_HEIGHT = 298;
 
 /** The club's own logo.png (pdfkit reads PNG/JPEG, not SVG), otherwise the Cevi logo as vector. */
 export function drawLogo(doc: PDFKit.PDFDocument, x: number, y: number, size: number) {
-  const own = path.join(config.brandingDir, 'logo.png');
-  if (fs.existsSync(own)) {
-    try {
-      doc.image(own, x, y, { fit: [size, size] });
-      return;
-    } catch {
-      // Unreadable file: fall back to the default.
+  const candidates = ['logo.png', 'cevi_illnau.png', 'logo.jpg', 'logo.jpeg'];
+  const dirs = [
+    config.brandingDir,
+    path.resolve(process.cwd(), 'branding'),
+    path.resolve(process.cwd(), '../../branding'),
+    path.resolve(process.cwd(), '../branding'),
+    path.resolve(process.cwd(), 'public'),
+    path.resolve(process.cwd(), '../../apps/web/public'),
+  ];
+  for (const dir of dirs) {
+    for (const file of candidates) {
+      const full = path.join(dir, file);
+      if (fs.existsSync(full)) {
+        try {
+          doc.image(full, x, y, { fit: [size, size] });
+          return;
+        } catch {
+          // Unreadable file: try next candidate.
+        }
+      }
     }
   }
   doc.save();
@@ -114,8 +127,16 @@ export function renderInvoice(data: InvoiceData): Promise<Buffer> {
 
   const column = CONTENT / 3;
   const fact = (label: string, value: string, x: number, y: number) => {
-    doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(label.toUpperCase(), x, y, { characterSpacing: 0.6, width: column - 12 });
-    doc.font('Helvetica').fontSize(10.5).fillColor(INK).text(value, x, y + 12, { width: column - 12 });
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor(MUTED)
+      .text(label.toUpperCase(), x, y, { characterSpacing: 0.6, width: column - 12 });
+    doc
+      .font('Helvetica')
+      .fontSize(10.5)
+      .fillColor(INK)
+      .text(value, x, y + 12, { width: column - 12 });
   };
   const c = data.customer;
   fact(t('invoice.to'), [c.name, `${c.street} ${c.houseNumber}`.trim(), `${c.zip} ${c.city}`].join('\n'), MARGIN, 190);
@@ -132,32 +153,70 @@ export function renderInvoice(data: InvoiceData): Promise<Buffer> {
   doc.text(t('invoice.price').toUpperCase(), cols.price, y, { width: 60, align: 'right', characterSpacing: 0.6 });
   doc.text(t('invoice.amount').toUpperCase(), cols.sum, y, { width: 80, align: 'right', characterSpacing: 0.6 });
   y += 16;
-  doc.moveTo(MARGIN, y).lineTo(MARGIN + CONTENT, y).lineWidth(1).strokeColor(INK).stroke();
+  doc
+    .moveTo(MARGIN, y)
+    .lineTo(MARGIN + CONTENT, y)
+    .lineWidth(1)
+    .strokeColor(INK)
+    .stroke();
   y += 10;
 
   const rows = [
-    ...data.items.map((i) => ({ name: `${i.productName} ${i.sizeLabel}`, detail: null as string | null, qty: String(i.quantity), price: money(i.unitPriceRappen), sum: i.quantity * i.unitPriceRappen })),
-    ...(data.donationRappen > 0 ? [{ name: t('summary.donation'), detail: t('invoice.donationDetail'), qty: '', price: '', sum: data.donationRappen }] : []),
+    ...data.items.map((i) => ({
+      name: `${i.productName} ${i.sizeLabel}`,
+      detail: null as string | null,
+      qty: String(i.quantity),
+      price: money(i.unitPriceRappen),
+      sum: i.quantity * i.unitPriceRappen,
+    })),
+    ...(data.donationRappen > 0
+      ? [{ name: t('summary.donation'), detail: t('invoice.donationDetail'), qty: '', price: '', sum: data.donationRappen }]
+      : []),
   ];
   for (const row of rows) {
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor(INK).text(row.name, cols.name, y, { width: cols.qty - cols.name - 12 });
-    if (row.detail) doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(row.detail, cols.name, doc.y + 1);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10.5)
+      .fillColor(INK)
+      .text(row.name, cols.name, y, { width: cols.qty - cols.name - 12 });
+    if (row.detail)
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor(MUTED)
+        .text(row.detail, cols.name, doc.y + 1);
     doc.font('Helvetica').fontSize(10.5).fillColor(INK);
     doc.text(row.qty, cols.qty, y, { width: 50, align: 'right' });
     doc.text(row.price, cols.price, y, { width: 60, align: 'right' });
     doc.text(money(row.sum), cols.sum, y, { width: 80, align: 'right' });
     y += row.detail ? 34 : 22;
-    doc.moveTo(MARGIN, y - 7).lineTo(MARGIN + CONTENT, y - 7).lineWidth(0.5).strokeColor(LINE).stroke();
+    doc
+      .moveTo(MARGIN, y - 7)
+      .lineTo(MARGIN + CONTENT, y - 7)
+      .lineWidth(0.5)
+      .strokeColor(LINE)
+      .stroke();
   }
 
   /* ---- total ---- */
   y += 8;
-  doc.font('Helvetica').fontSize(10.5).fillColor(MUTED).text(`${t('summary.total')} CHF`, cols.price - 100, y + 5, { width: 160, align: 'right' });
-  doc.font('Helvetica-Bold').fontSize(18).fillColor(INK).text(money(data.totalRappen), cols.sum - 40, y, { width: 120, align: 'right' });
+  doc
+    .font('Helvetica')
+    .fontSize(10.5)
+    .fillColor(MUTED)
+    .text(`${t('summary.total')} CHF`, cols.price - 100, y + 5, { width: 160, align: 'right' });
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(18)
+    .fillColor(INK)
+    .text(money(data.totalRappen), cols.sum - 40, y, { width: 120, align: 'right' });
   y += 40;
 
   /* ---- how to pay, thanks ---- */
-  const notes = [data.paid ? t('invoice.paid') : withSlip ? t('invoice.howToPay') : null, t('invoice.thanks', { appName: brand.appName })].filter(Boolean) as string[];
+  const notes = [
+    data.paid ? t('invoice.paid') : withSlip ? t('invoice.howToPay') : null,
+    t('invoice.thanks', { appName: brand.appName }),
+  ].filter(Boolean) as string[];
   const limit = withSlip ? doc.page.height - SLIP_HEIGHT - 14 : doc.page.height - MARGIN;
   doc.font('Helvetica').fontSize(9.5).fillColor(MUTED);
   for (const text of notes) {
@@ -173,7 +232,14 @@ export function renderInvoice(data: InvoiceData): Promise<Buffer> {
       {
         amount: data.totalRappen / 100,
         currency: 'CHF',
-        creditor: { account: account.iban, name: account.name.slice(0, 70), ...slipAddress(account.address, ''), zip: account.zip, city: account.city, country: 'CH' },
+        creditor: {
+          account: account.iban,
+          name: account.name.slice(0, 70),
+          ...slipAddress(account.address, ''),
+          zip: account.zip,
+          city: account.city,
+          country: 'CH',
+        },
         debtor: c.street
           ? { name: c.name.slice(0, 70), ...slipAddress(c.street, c.houseNumber), zip: c.zip, city: c.city.slice(0, 35), country: 'CH' }
           : undefined,

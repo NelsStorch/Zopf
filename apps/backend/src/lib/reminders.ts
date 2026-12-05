@@ -83,8 +83,14 @@ export async function startReminderRun(campaignId: number, log: FastifyBaseLogge
         const unsubscribe = newToken();
         await prisma.reminderContact.update({ where: { id: contact.id }, data: { unsubscribeTokenHash: unsubscribe.hash } });
         const locale: Locale = contact.locale === 'en' ? 'en' : 'de';
-        await sendMail(reminderMail(contact.email, locale, campaign, { order: orderUrl(), unsubscribe: unsubscribeUrl(unsubscribe.token) }), log);
-        await prisma.reminderContact.update({ where: { id: contact.id }, data: { remindedCampaignId: campaignId, lastRemindedAt: new Date() } });
+        await sendMail(
+          reminderMail(contact.email, locale, campaign, { order: orderUrl(), unsubscribe: unsubscribeUrl(unsubscribe.token) }),
+          log
+        );
+        await prisma.reminderContact.update({
+          where: { id: contact.id },
+          data: { remindedCampaignId: campaignId, lastRemindedAt: new Date() },
+        });
         progress.sent++;
       } catch (err) {
         progress.failed++;

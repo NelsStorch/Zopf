@@ -1,10 +1,11 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { AddressSuggestion, PublicCampaign } from '@zopf/shared';
+import type { AddressSuggestion, Brand, PublicCampaign } from '@zopf/shared';
 import { prisma } from '../lib/prisma.js';
 import { loadPublicCampaign } from '../lib/campaigns.js';
 import { searchAddresses } from '../lib/addresses.js';
 import { rateLimiter } from '../lib/rate-limit.js';
+import { getBrandConfig } from '../lib/settings.js';
 
 const CampaignQuery = z.object({ locale: z.string().optional() });
 const AddressQuery = z.object({ q: z.string().max(80) });
@@ -25,5 +26,10 @@ export async function publicRoutes(app: FastifyInstance) {
     const campaign = await prisma.campaign.findFirst({ where: { status: 'OPEN' }, select: { zipCodes: true } });
     if (!campaign) return [];
     return searchAddresses(q, campaign.zipCodes);
+  });
+
+  /** Active public brand configuration. */
+  app.get('/brand', async (): Promise<Brand> => {
+    return getBrandConfig();
   });
 }

@@ -53,7 +53,10 @@ export function drawBrandedQr(
     const bx = x + from * m;
     const by = y + from * m;
     const bs = badge * m;
-    doc.lineWidth(Math.max(0.5, m * 0.2)).roundedRect(bx, by, bs, bs, m * 1.2).fillAndStroke('#ffffff', secondary);
+    doc
+      .lineWidth(Math.max(0.5, m * 0.2))
+      .roundedRect(bx, by, bs, bs, m * 1.2)
+      .fillAndStroke('#ffffff', secondary);
     const pad = bs * 0.14;
     drawLogo(doc, bx + pad, by + pad, bs - 2 * pad);
   }

@@ -13,7 +13,11 @@ export function AutoRefresh({ label, seconds }: { label: string; seconds: number
     return () => clearInterval(timer);
   }, [router, seconds]);
   return (
-    <button type="button" onClick={() => router.refresh()} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+    <button
+      type="button"
+      onClick={() => router.refresh()}
+      className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+    >
       ↻ {label}
     </button>
   );

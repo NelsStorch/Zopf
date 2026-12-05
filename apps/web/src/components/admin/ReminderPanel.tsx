@@ -6,7 +6,17 @@ import { api, errorMessage } from '@/lib/client';
 import { Button, Field, inputClass, Notice } from './ui';
 
 /** The one reminder to everyone who asked for it with an earlier order: preview, test, send. */
-export function ReminderPanel({ locale, campaignId, open, postalAddress }: { locale: Locale; campaignId: number; open: boolean; postalAddress: boolean }) {
+export function ReminderPanel({
+  locale,
+  campaignId,
+  open,
+  postalAddress,
+}: {
+  locale: Locale;
+  campaignId: number;
+  open: boolean;
+  postalAddress: boolean;
+}) {
   const t = translator(locale);
   const [status, setStatus] = useState<ReminderStatus | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -31,7 +41,10 @@ export function ReminderPanel({ locale, campaignId, open, postalAddress }: { loc
   async function test(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    const result = await api(`/api/v1/admin/campaigns/${campaignId}/reminders/test`, 'POST', { email: new FormData(event.currentTarget).get('email'), locale });
+    const result = await api(`/api/v1/admin/campaigns/${campaignId}/reminders/test`, 'POST', {
+      email: new FormData(event.currentTarget).get('email'),
+      locale,
+    });
     setBusy(false);
     setNotice(result.ok ? { kind: 'ok', text: t('reminder.testSent') } : { kind: 'error', text: errorMessage(locale, result) });
   }
@@ -49,7 +62,11 @@ export function ReminderPanel({ locale, campaignId, open, postalAddress }: { loc
     <section className="space-y-4 rounded-2xl border border-zinc-200 p-5 dark:border-zinc-800">
       <h2 className="text-xl font-bold">{t('reminder.title')}</h2>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('reminder.adminIntro')}</p>
-      {status && <p className="font-medium">{t('reminder.stats', { contacts: status.contacts, reminded: status.reminded, pending: status.pending })}</p>}
+      {status && (
+        <p className="font-medium">
+          {t('reminder.stats', { contacts: status.contacts, reminded: status.reminded, pending: status.pending })}
+        </p>
+      )}
 
       {!open ? (
         <p className="text-sm text-zinc-500">{t('reminder.notOpen')}</p>

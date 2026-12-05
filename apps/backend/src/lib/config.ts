@@ -1,4 +1,4 @@
-import { brandFromEnv } from '@zopf/shared';
+import { getBrandConfig, getSettings } from './settings.js';
 
 /**
  * Settings of this installation, all from the environment (see .env.example).
@@ -26,7 +26,7 @@ export interface BankAccount {
 
 export const config = {
   get brand() {
-    return brandFromEnv(process.env);
+    return getBrandConfig();
   },
 
   /** Address of this installation, for links in mails. https://<APP_DOMAIN>, locally http://localhost:3000. */
@@ -44,7 +44,14 @@ export const config = {
     const zip = env('PAYMENT_CREDITOR_ZIP');
     const city = env('PAYMENT_CREDITOR_CITY');
     if (!iban || !name || !zip || !city) return null;
-    return { iban: iban.replace(/\s+/g, ''), name, address: env('PAYMENT_CREDITOR_ADDRESS') ?? '', zip, city, message: env('PAYMENT_MESSAGE') };
+    return {
+      iban: iban.replace(/\s+/g, ''),
+      name,
+      address: env('PAYMENT_CREDITOR_ADDRESS') ?? '',
+      zip,
+      city,
+      message: env('PAYMENT_MESSAGE'),
+    };
   },
 
   get twintPayload(): string | null {
@@ -60,7 +67,7 @@ export const config = {
   },
 
   get orderConfirmHours(): number {
-    return intEnv('ORDER_CONFIRM_HOURS', 48);
+    return getSettings().orderConfirmHours;
   },
 
   /** Folder with an own logo.svg / logo.png / favicon.ico (mounted volume). */

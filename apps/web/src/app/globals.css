@@ -1,12 +1,16 @@
 @import "tailwindcss";
 
-/* Brand colours come from the environment at run time (layout.tsx sets the variables). */
+/* Opt-in dark mode only so the public bakery storefront stays sunlit, warm, and consistent. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand colours come from the database/environment at run time (layout.tsx sets the variables). */
 @theme inline {
   --color-brand: var(--brand-primary);
   --color-brand-2: var(--brand-secondary);
   --color-on-brand: var(--brand-on-primary);
   --color-on-brand-2: var(--brand-on-secondary);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
 }
 
 :root {
@@ -14,9 +18,141 @@
   --brand-secondary: #e20031;
   --brand-on-primary: #ffffff;
   --brand-on-secondary: #ffffff;
-  color-scheme: light dark;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+html {
+  scroll-padding-top: 6rem;
 }
 
 body {
-  @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  background-color: #fcfbf9;
+  color: #1c1917;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+/* Data-dense admin cockpit uses crisp geometric sans-serif headings for fast scanning */
+[data-admin] h1,
+[data-admin] h2 {
+  font-family: var(--font-sans);
+}
+
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Fixed SVG noise texture for subtle analog paper warmth without scroll repaint cost */
+.grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Frosted glass surface approximation for sticky/fixed islands only */
+.glass-pill {
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: #ffffff !important;
+  }
+}
+
+/* Double-Bezel machined card surface */
+.bezel-shell {
+  background-color: rgba(28, 25, 23, 0.035);
+  border: 1px solid rgba(28, 25, 23, 0.07);
+  padding: 0.375rem;
+  border-radius: 1.75rem;
+  box-shadow: 0 20px 44px -22px rgba(28, 25, 23, 0.12);
+}
+
+.bezel-core {
+  background-color: #ffffff;
+  border: 1px solid rgba(28, 25, 23, 0.06);
+  border-radius: calc(1.75rem - 0.375rem);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Gentle entry reveal choreography */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-up {
+    animation: revealUp 620ms var(--ease-spring) both;
+  }
+  .reveal-delay-1 {
+    animation-delay: 80ms;
+  }
+  .reveal-delay-2 {
+    animation-delay: 160ms;
+  }
+}
+
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Non-intrusive form validation state after user interaction */
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+details summary::-webkit-details-marker {
+  display: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.32);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(87, 83, 78, 0.52);
 }

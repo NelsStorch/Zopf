@@ -6,12 +6,15 @@
 export function failureCounter(max: number, windowMs: number, lockMs: number, now: () => number = Date.now) {
   const entries = new Map<string, { count: number; firstAt: number; lockedUntil?: number }>();
 
-  const sweep = setInterval(() => {
-    const t = now();
-    for (const [key, entry] of entries) {
-      if (entry.lockedUntil ? entry.lockedUntil < t : t - entry.firstAt > windowMs) entries.delete(key);
-    }
-  }, 5 * 60 * 1000);
+  const sweep = setInterval(
+    () => {
+      const t = now();
+      for (const [key, entry] of entries) {
+        if (entry.lockedUntil ? entry.lockedUntil < t : t - entry.firstAt > windowMs) entries.delete(key);
+      }
+    },
+    5 * 60 * 1000
+  );
   sweep.unref();
 
   return {

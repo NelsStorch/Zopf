@@ -1,7 +1,16 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { OrderChangeSchema, OrderCreateSchema, ResendLinkSchema } from '@zopf/shared';
-import { cancelOrder, changeOrder, confirmOrder, createOrder, loadPublicOrder, OrderError, publicInvoice, resendLinks } from '../lib/orders.js';
+import {
+  cancelOrder,
+  changeOrder,
+  confirmOrder,
+  createOrder,
+  loadPublicOrder,
+  OrderError,
+  publicInvoice,
+  resendLinks,
+} from '../lib/orders.js';
 import { pdfDisposition } from '../lib/pdf-response.js';
 import { rateLimiter } from '../lib/rate-limit.js';
 
@@ -89,7 +98,11 @@ export async function publicOrderRoutes(app: FastifyInstance) {
     try {
       const invoice = await publicInvoice(token);
       if (!invoice) return reply.status(404).send({ error: 'not_found' });
-      return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', pdfDisposition(invoice.filename)).header('Cache-Control', 'no-store').send(invoice.pdf);
+      return reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', pdfDisposition(invoice.filename))
+        .header('Cache-Control', 'no-store')
+        .send(invoice.pdf);
     } catch (err) {
       if (err instanceof OrderError) return reply.status(err.status).send({ error: err.code });
       throw err;

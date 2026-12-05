@@ -17,7 +17,10 @@ export function PasswordForm({ locale }: { locale: Locale }) {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError(null);
-    const result = await api('/api/v1/auth/change-password', 'POST', { currentPassword: form.get('current'), newPassword: form.get('next') });
+    const result = await api('/api/v1/auth/change-password', 'POST', {
+      currentPassword: form.get('current'),
+      newPassword: form.get('next'),
+    });
     setBusy(false);
     if (result.ok) router.refresh();
     else setError(result.error === 'wrong_password' ? t('admin.password.wrong') : t('common.error'));

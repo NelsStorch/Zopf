@@ -1,23 +1,29 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { AdminCampaign } from '@zopf/shared';
 import { serverApi } from '@/lib/api';
+import { getDynamicBrand } from '@/lib/brand';
 import { getI18n } from '@/lib/i18n';
-import { getBrand } from '@/lib/brand';
-import { CampaignEditor } from './CampaignEditor';
+import { CampaignEditor, type SetupTab } from './CampaignEditor';
 
-export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const VALID_TABS = new Set<SetupTab>(['products', 'settings', 'addresses', 'depots', 'reminders']);
+
+export default async function CampaignPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const [{ id }, { tab }] = await Promise.all([params, searchParams]);
   if (!/^\d+$/.test(id)) notFound();
-  const { data } = await serverApi<AdminCampaign>(`/api/v1/admin/campaigns/${id}`);
+  const [{ data }, brand, { locale }] = await Promise.all([
+    serverApi<AdminCampaign>(`/api/v1/admin/campaigns/${id}`),
+    getDynamicBrand(),
+    getI18n(),
+  ]);
   if (!data) notFound();
-  const { locale, t } = await getI18n();
-  return (
-    <section className="space-y-6">
-      <Link href="/admin/aktionen" className="text-sm text-zinc-500 hover:underline">
-        ← {t('campaigns.back')}
-      </Link>
-      <CampaignEditor locale={locale} initial={data} postalAddress={getBrand().postalAddress !== null} />
-    </section>
-  );
+
+  const initialTab: SetupTab = tab && VALID_TABS.has(tab as SetupTab) ? (tab as SetupTab) : 'products';
+
+  return <CampaignEditor locale={locale} initial={data} initialTab={initialTab} postalAddress={brand.postalAddress !== null} />;
 }

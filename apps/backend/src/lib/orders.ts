@@ -98,11 +98,18 @@ function paymentAllowed(method: OrderChange['paymentMethod']) {
 }
 
 /** A hand-typed address gets its pin from geo.admin.ch, in the background (the customer does not wait). */
-function geocodeLater(orderId: number, address: { street: string; houseNumber: string; zip: string; city: string }, log: FastifyBaseLogger) {
+function geocodeLater(
+  orderId: number,
+  address: { street: string; houseNumber: string; zip: string; city: string },
+  log: FastifyBaseLogger
+) {
   void geocodeAddress(address)
     .then(async (point) => {
       if (!point) return;
-      await prisma.order.updateMany({ where: { id: orderId, locationSource: 'NONE' }, data: { lat: point.lat, lng: point.lng, locationSource: 'GEOCODED' } });
+      await prisma.order.updateMany({
+        where: { id: orderId, locationSource: 'NONE' },
+        data: { lat: point.lat, lng: point.lng, locationSource: 'GEOCODED' },
+      });
     })
     .catch((err) => log.warn({ err }, 'Geocoding fehlgeschlagen'));
 }
@@ -138,7 +145,14 @@ export function invoiceData(order: FullOrder, reminder = false): InvoiceData {
     dueDate,
     deliveryDate: order.campaign.deliveryDate,
     campaignName: order.campaign.name,
-    customer: { name: order.customerName, street: order.street, houseNumber: order.houseNumber, zip: order.zip, city: order.city, email: order.email },
+    customer: {
+      name: order.customerName,
+      street: order.street,
+      houseNumber: order.houseNumber,
+      zip: order.zip,
+      city: order.city,
+      email: order.email,
+    },
     items: order.items,
     donationRappen: order.donationRappen,
     totalRappen: order.totalRappen,
@@ -149,7 +163,8 @@ export function invoiceData(order: FullOrder, reminder = false): InvoiceData {
 
 /** The invoice for a mail: only for confirmed, unpaid QR orders, and only with an account configured. */
 export async function invoiceAttachment(order: FullOrder, reminder = false): Promise<InvoiceAttachment | null> {
-  if (order.paymentMethod !== 'QR_INVOICE' || order.paymentStatus === 'PAID' || order.status !== 'CONFIRMED' || !config.bankAccount) return null;
+  if (order.paymentMethod !== 'QR_INVOICE' || order.paymentStatus === 'PAID' || order.status !== 'CONFIRMED' || !config.bankAccount)
+    return null;
   const data = invoiceData(order, reminder);
   return {
     attachment: { filename: invoiceFilename(data.number, data.locale), content: await renderInvoice(data), contentType: 'application/pdf' },
@@ -208,7 +223,10 @@ export async function createOrder(input: OrderCreate, log: FastifyBaseLogger): P
  * link; ticking "remind me" counts as confirmed opt-in, because this click proves
  * the address. A second click answers "already confirmed".
  */
-export async function confirmOrder(token: string, log: FastifyBaseLogger): Promise<{ status: 'confirmed' | 'already'; accessToken?: string }> {
+export async function confirmOrder(
+  token: string,
+  log: FastifyBaseLogger
+): Promise<{ status: 'confirmed' | 'already'; accessToken?: string }> {
   const order = await prisma.order.findUnique({ where: { confirmTokenHash: hashToken(token) }, include: orderInclude });
   if (!order || order.status === 'CANCELLED') throw new OrderError('not_found', 404);
   if (order.status === 'CONFIRMED') return { status: 'already' };
@@ -219,7 +237,13 @@ export async function confirmOrder(token: string, log: FastifyBaseLogger): Promi
     const campaign = await tx.campaign.update({ where: { id: order.campaignId }, data: { nextOrderNumber: { increment: 1 } } });
     return tx.order.update({
       where: { id: order.id },
-      data: { status: 'CONFIRMED', confirmedAt: new Date(), number: campaign.nextOrderNumber - 1, accessTokenHash: access.hash, confirmExpiresAt: null },
+      data: {
+        status: 'CONFIRMED',
+        confirmedAt: new Date(),
+        number: campaign.nextOrderNumber - 1,
+        accessTokenHash: access.hash,
+        confirmExpiresAt: null,
+      },
       include: orderInclude,
     });
   });
@@ -254,7 +278,11 @@ async function byAccessToken(token: string): Promise<FullOrder> {
   return order;
 }
 
-const isEditable = (order: FullOrder) => order.status === 'CONFIRMED' && order.campaign.status === 'OPEN' && order.campaign.orderDeadline > new Date();
+const isEditable = (order: FullOrder) =>
+  order.status === 'CONFIRMED' &&
+  order.paymentStatus !== 'PAID' &&
+  order.campaign.status === 'OPEN' &&
+  order.campaign.orderDeadline > new Date();
 
 export async function loadPublicOrder(token: string): Promise<PublicOrder> {
   const order = await byAccessToken(token);
@@ -301,14 +329,17 @@ export async function loadPublicOrder(token: string): Promise<PublicOrder> {
 /** Change from the personal page until the deadline. Items get today's prices; a paid order keeps its payment method. */
 export async function changeOrder(token: string, input: OrderChange, log: FastifyBaseLogger): Promise<void> {
   const order = await byAccessToken(token);
+  if (order.paymentStatus === 'PAID') throw new OrderError('already_paid', 409);
   if (!isEditable(order)) throw new OrderError('not_editable', 409);
-  if (order.paymentStatus === 'PAID' && input.paymentMethod !== order.paymentMethod) throw new OrderError('already_paid', 409);
   paymentAllowed(input.paymentMethod);
   const { lines, itemsRappen } = await priceItems(order.campaignId, input.items, input.locale);
   const sameAddress =
     input.address.kind === 'directory'
       ? input.address.addressId === order.addressId
-      : order.addressManual && input.address.street === order.street && input.address.houseNumber === order.houseNumber && input.address.zip === order.zip;
+      : order.addressManual &&
+        input.address.street === order.street &&
+        input.address.houseNumber === order.houseNumber &&
+        input.address.zip === order.zip;
   const address = sameAddress ? null : await resolveAddress(order.campaign.zipCodes, input.address);
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -331,7 +362,8 @@ export async function changeOrder(token: string, input: OrderChange, log: Fastif
     });
   });
   if (address?.addressManual) geocodeLater(order.id, address, log);
-  if (updated.reminderOptIn !== order.reminderOptIn) await setReminder(updated.email, updated.locale, updated.reminderOptIn, updated.campaignId);
+  if (updated.reminderOptIn !== order.reminderOptIn)
+    await setReminder(updated.email, updated.locale, updated.reminderOptIn, updated.campaignId);
   const invoice = await invoiceAttachment(updated);
   await sendMail(confirmedMail(toSummary(updated), manageUrl(token), 'changed', invoice), log);
   await logMail(order.id, invoice ? 'changed_invoice' : 'changed');
@@ -339,9 +371,13 @@ export async function changeOrder(token: string, input: OrderChange, log: Fastif
 
 export async function cancelOrder(token: string, log: FastifyBaseLogger): Promise<void> {
   const order = await byAccessToken(token);
-  if (!isEditable(order)) throw new OrderError('not_editable', 409);
   if (order.paymentStatus === 'PAID') throw new OrderError('already_paid', 409);
-  const cancelled = await prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED', cancelledAt: new Date() }, include: orderInclude });
+  if (!isEditable(order)) throw new OrderError('not_editable', 409);
+  const cancelled = await prisma.order.update({
+    where: { id: order.id },
+    data: { status: 'CANCELLED', cancelledAt: new Date() },
+    include: orderInclude,
+  });
   await sendMail(cancelledMail(toSummary(cancelled)), log);
   await logMail(order.id, 'cancelled');
 }

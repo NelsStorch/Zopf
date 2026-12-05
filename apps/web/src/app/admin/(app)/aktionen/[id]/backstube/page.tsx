@@ -1,77 +1,118 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { formatDate, type BakeryReport } from '@zopf/shared';
+import type { AdminCampaign, BakeryReport } from '@zopf/shared';
+import { AutoRefresh } from '@/components/admin/AutoRefresh';
+import { CampaignSubnav } from '@/components/admin/CampaignSubnav';
 import { serverApi } from '@/lib/api';
 import { getI18n } from '@/lib/i18n';
-import { AutoRefresh } from '@/components/admin/AutoRefresh';
 
-/** What the bakery has to make, live from the confirmed orders. Large type for the screen in the kitchen. */
+/** Live bakery production & crate-packing display, optimized for high legibility on a kitchen screen. */
 export default async function BakeryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const { data: report } = await serverApi<BakeryReport>(`/api/v1/admin/campaigns/${id}/bakery`);
+  const [{ data: report }, { data: campaign }, { locale, t }] = await Promise.all([
+    serverApi<BakeryReport>(`/api/v1/admin/campaigns/${id}/bakery`),
+    serverApi<AdminCampaign>(`/api/v1/admin/campaigns/${id}`),
+    getI18n(),
+  ]);
   if (!report) notFound();
-  const { locale, t } = await getI18n();
+  const isEn = locale === 'en';
 
   return (
     <section className="space-y-6">
-      <Link href={`/admin/aktionen/${report.campaign.id}`} className="text-sm text-zinc-500 hover:underline">
-        ← {report.campaign.name}
-      </Link>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">
-            {t('bakery.title')} · {report.campaign.name}
-          </h1>
-          <p className="text-zinc-600 dark:text-zinc-400">
-            {formatDate(report.campaign.deliveryDate, locale)} · {t('bakery.orders', { count: report.orders })} · {t('bakery.pieces', { count: report.pieces })}
-          </p>
-          <p className="text-xs text-zinc-500">{t('bakery.intro')}</p>
-        </div>
-        <div className="flex gap-2">
-          <AutoRefresh label={t('bakery.refresh')} seconds={30} />
-          <a href={`/api/v1/admin/campaigns/${report.campaign.id}/bakery.pdf`} target="_blank" rel="noopener" className="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-on-brand">
-            {t('bakery.pdf')}
-          </a>
-        </div>
-      </div>
+      <CampaignSubnav
+        locale={locale}
+        campaign={
+          campaign ?? {
+            id: report.campaign.id,
+            name: report.campaign.name,
+            deliveryDate: report.campaign.deliveryDate,
+            orderCount: report.orders,
+          }
+        }
+        rightActions={
+          <>
+            <AutoRefresh label={t('bakery.refresh')} seconds={30} />
+            <a
+              href={`/api/v1/admin/campaigns/${report.campaign.id}/bakery.pdf`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-brand px-4 py-2 text-xs font-bold text-on-brand shadow-xs transition-all hover:brightness-110"
+            >
+              {t('bakery.pdf')}
+            </a>
+          </>
+        }
+      />
 
       {report.orders === 0 ? (
-        <p className="text-zinc-600 dark:text-zinc-400">{t('bakery.empty')}</p>
+        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
+          <p className="text-sm text-stone-500">{t('bakery.empty')}</p>
+        </div>
       ) : (
         <>
-          <div>
-            <h2 className="mb-3 text-lg font-bold">{t('bakery.totals')}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {/* 1. Total Production Counter Cards */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-stone-950">{t('bakery.totals')}</h2>
+              <span className="text-xs font-semibold tabular-nums text-stone-500">
+                {t('bakery.orders', { count: report.orders })} · {t('bakery.pieces', { count: report.pieces })}
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {report.totals.map((line) => (
-                <div key={`${line.sizeId}-${line.productName}-${line.sizeLabel}`} className="rounded-2xl border border-zinc-200 p-5 dark:border-zinc-800">
-                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                    {line.productName} {line.sizeLabel}
-                  </p>
-                  <p className="text-5xl font-bold tabular-nums">{line.quantity}</p>
+                <div
+                  key={`${line.sizeId}-${line.productName}-${line.sizeLabel}`}
+                  className="flex flex-col justify-between rounded-2xl border border-stone-200/95 bg-white p-5 shadow-2xs"
+                >
+                  <div>
+                    <span className="block text-sm font-bold text-stone-900">{line.productName}</span>
+                    <span className="block text-xs font-medium text-stone-500">{line.sizeLabel}</span>
+                  </div>
+                  <p className="mt-4 text-5xl font-extrabold tracking-tight tabular-nums text-brand">{line.quantity}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div>
-            <h2 className="mb-3 text-lg font-bold">{t('bakery.byRoute')}</h2>
-            <div className="grid gap-3 md:grid-cols-2">
+          {/* 2. Per-Route Crate Packing Lists */}
+          <div className="space-y-3 pt-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-extrabold text-stone-950">{t('bakery.byRoute')}</h2>
+              {report.routes.some((r) => r.id === null) && (
+                <Link href={`/admin/aktionen/${report.campaign.id}/routen`} className="text-xs font-bold text-brand hover:underline">
+                  {isEn ? 'Assign open stops in route planning →' : 'Offene Stopps in der Tourenplanung zuteilen →'}
+                </Link>
+              )}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
               {report.routes.map((route) => (
-                <div key={route.id ?? 'none'} className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800" style={route.color ? { borderLeft: `6px solid ${route.color}` } : undefined}>
-                  <p className="font-semibold">
-                    {route.name ?? t('bakery.noRoute')}{' '}
-                    <span className="font-normal text-zinc-500">
-                      · {t('bakery.orders', { count: route.orders })} · {t('bakery.pieces', { count: route.pieces })}
+                <div
+                  key={route.id ?? 'none'}
+                  className={`rounded-2xl border p-5 shadow-2xs ${
+                    route.id === null ? 'border-amber-200 bg-amber-50/50' : 'border-stone-200/95 bg-white'
+                  }`}
+                  style={route.color ? { borderLeft: `6px solid ${route.color}` } : undefined}
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-200/70 pb-3">
+                    <span className="text-base font-extrabold text-stone-950">{route.name ?? t('bakery.noRoute')}</span>
+                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-stone-700">
+                      {t('bakery.orders', { count: route.orders })} · {t('bakery.pieces', { count: route.pieces })}
                     </span>
-                  </p>
-                  <ul className="mt-2 space-y-1 text-sm">
+                  </div>
+
+                  <ul className="mt-3 divide-y divide-stone-100 text-sm">
                     {route.lines.map((line) => (
-                      <li key={`${line.sizeId}-${line.productName}-${line.sizeLabel}`} className="flex justify-between gap-3">
-                        <span>
-                          {line.productName} {line.sizeLabel}
+                      <li
+                        key={`${line.sizeId}-${line.productName}-${line.sizeLabel}`}
+                        className="flex items-center justify-between gap-3 py-2"
+                      >
+                        <span className="font-medium text-stone-800">
+                          {line.productName} <span className="text-stone-500">· {line.sizeLabel}</span>
                         </span>
-                        <span className="font-bold tabular-nums">{line.quantity}</span>
+                        <span className="text-base font-extrabold tabular-nums text-stone-950">{line.quantity} ×</span>
                       </li>
                     ))}
                   </ul>

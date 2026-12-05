@@ -18,7 +18,15 @@ import { Button, Field, inputClass, Notice } from './ui';
 type Run = (call: Promise<ApiResult<AdminCampaign>>) => Promise<boolean>;
 
 /** Products with their sizes. Every change returns the whole campaign, which replaces the page state. */
-export function ProductsEditor({ locale, campaign, onChange }: { locale: Locale; campaign: AdminCampaign; onChange: (c: AdminCampaign) => void }) {
+export function ProductsEditor({
+  locale,
+  campaign,
+  onChange,
+}: {
+  locale: Locale;
+  campaign: AdminCampaign;
+  onChange: (c: AdminCampaign) => void;
+}) {
   const t = translator(locale);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -108,7 +116,9 @@ function ProductCard({
   };
 
   return (
-    <article className={`space-y-4 rounded-2xl border p-5 ${product.isActive ? 'border-zinc-200 dark:border-zinc-800' : 'border-dashed border-zinc-300 opacity-70 dark:border-zinc-700'}`}>
+    <article
+      className={`space-y-4 rounded-2xl border p-5 ${product.isActive ? 'border-zinc-200 dark:border-zinc-800' : 'border-dashed border-zinc-300 opacity-70 dark:border-zinc-700'}`}
+    >
       {editing ? (
         <ProductForm
           locale={locale}
@@ -295,15 +305,32 @@ function SizeRow({
     <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-2 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-900">
       <label className="min-w-32 flex-1 space-y-1">
         <span className="text-xs text-zinc-500">{t('sizes.labelDe')}</span>
-        <input required maxLength={60} value={values.labelDe} onChange={(e) => setValues({ ...values, labelDe: e.target.value })} className={small} />
+        <input
+          required
+          maxLength={60}
+          value={values.labelDe}
+          onChange={(e) => setValues({ ...values, labelDe: e.target.value })}
+          className={small}
+        />
       </label>
       <label className="min-w-32 flex-1 space-y-1">
         <span className="text-xs text-zinc-500">{t('sizes.labelEn')}</span>
-        <input maxLength={60} value={values.labelEn} onChange={(e) => setValues({ ...values, labelEn: e.target.value })} className={small} />
+        <input
+          maxLength={60}
+          value={values.labelEn}
+          onChange={(e) => setValues({ ...values, labelEn: e.target.value })}
+          className={small}
+        />
       </label>
       <label className="w-28 space-y-1">
         <span className="text-xs text-zinc-500">{t('sizes.price')}</span>
-        <input required inputMode="decimal" value={values.price} onChange={(e) => setValues({ ...values, price: e.target.value })} className={small} />
+        <input
+          required
+          inputMode="decimal"
+          value={values.price}
+          onChange={(e) => setValues({ ...values, price: e.target.value })}
+          className={small}
+        />
       </label>
       <label className="flex items-center gap-1.5 pb-2 text-sm">
         <input type="checkbox" checked={values.isActive} onChange={(e) => setValues({ ...values, isActive: e.target.checked })} />

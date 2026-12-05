@@ -1,6 +1,14 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { BulkPaidSchema, LOCALE_COOKIE, OrderIdsSchema, PaymentUpdateSchema, resolveLocale, type AdminOrderRow, type BakeryReport } from '@zopf/shared';
+import {
+  BulkPaidSchema,
+  LOCALE_COOKIE,
+  OrderIdsSchema,
+  PaymentUpdateSchema,
+  resolveLocale,
+  type AdminOrderRow,
+  type BakeryReport,
+} from '@zopf/shared';
 import { prisma } from '../lib/prisma.js';
 import { audit } from '../lib/audit.js';
 import { sendMail } from '../lib/mail.js';
@@ -15,7 +23,11 @@ const IdParams = z.object({ id: z.coerce.number().int().positive() });
 const notFound = (reply: FastifyReply) => reply.status(404).send({ error: 'not_found' });
 /** Language of the admin's browser, for PDFs and exports. */
 const adminLocale = (request: FastifyRequest) => resolveLocale(request.cookies[LOCALE_COOKIE], request.headers['accept-language']);
-const safeName = (name: string) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9-]+/g, '-');
+const safeName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9-]+/g, '-');
 
 async function rows(where: { campaignId?: number; id?: { in: number[] } }): Promise<AdminOrderRow[]> {
   const orders = await prisma.order.findMany({
@@ -59,7 +71,9 @@ export async function adminOrderRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.authenticate);
 
   /** All orders of a campaign, newest first; unconfirmed ones too (they expire on their own). */
-  app.get('/campaigns/:id/orders', { schema: { params: IdParams } }, async (request) => rows({ campaignId: IdParams.parse(request.params).id }));
+  app.get('/campaigns/:id/orders', { schema: { params: IdParams } }, async (request) =>
+    rows({ campaignId: IdParams.parse(request.params).id })
+  );
 
   /** The invoice as the customer has it (paid ones say so instead of a payment slip). */
   app.get('/orders/:id/invoice', { schema: { params: IdParams } }, async (request, reply) => {
@@ -80,9 +94,19 @@ export async function adminOrderRoutes(app: FastifyInstance) {
     if (order?.status !== 'CONFIRMED') return notFound(reply);
     await prisma.order.update({
       where: { id },
-      data: update.status === 'PAID' ? { paymentStatus: 'PAID', paidVia: update.via, paidAt: new Date() } : { paymentStatus: 'OPEN', paidVia: null, paidAt: null },
+      data:
+        update.status === 'PAID'
+          ? { paymentStatus: 'PAID', paidVia: update.via, paidAt: new Date() }
+          : { paymentStatus: 'OPEN', paidVia: null, paidAt: null },
     });
-    await audit(request, update.status === 'PAID' ? 'payment_received' : 'payment_reopened', 'order', id, update.status === 'PAID' ? { via: update.via } : null, request.auth.id);
+    await audit(
+      request,
+      update.status === 'PAID' ? 'payment_received' : 'payment_reopened',
+      'order',
+      id,
+      update.status === 'PAID' ? { via: update.via } : null,
+      request.auth.id
+    );
     return (await rows({ id: { in: [id] } }))[0];
   });
 
@@ -161,7 +185,11 @@ export async function adminOrderRoutes(app: FastifyInstance) {
     const order = await prisma.order.findUnique({ where: { id }, include: orderInclude });
     if (!order || order.status === 'CANCELLED') return notFound(reply);
     if (order.paymentStatus === 'PAID') return reply.status(409).send({ error: 'already_paid' });
-    const cancelled = await prisma.order.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() }, include: orderInclude });
+    const cancelled = await prisma.order.update({
+      where: { id },
+      data: { status: 'CANCELLED', cancelledAt: new Date() },
+      include: orderInclude,
+    });
     // An unconfirmed order never got anything from us, so no mail either.
     if (order.status === 'CONFIRMED') {
       await sendMail(cancelledMail(toSummary(cancelled)), request.log);

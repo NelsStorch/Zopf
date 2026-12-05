@@ -16,7 +16,9 @@ function sumLines(items: CountedItem[], order: Map<number, number>): BakeryLine[
     lines.set(key, line);
   }
   const rank = (l: BakeryLine) => (l.sizeId === null ? 1e9 : (order.get(l.sizeId) ?? 1e9));
-  return [...lines.values()].sort((a, b) => rank(a) - rank(b) || a.productName.localeCompare(b.productName) || a.sizeLabel.localeCompare(b.sizeLabel));
+  return [...lines.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.productName.localeCompare(b.productName) || a.sizeLabel.localeCompare(b.sizeLabel)
+  );
 }
 
 /**
@@ -78,7 +80,11 @@ export async function bakeryReport(campaignId: number): Promise<BakeryReport | n
 export function bakeryPdf(report: BakeryReport, locale: Locale): Promise<Buffer> {
   const t = translator(locale);
   const brand = config.brand;
-  const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${t('bakery.title')} ${report.campaign.name}`, Author: brand.orgName } });
+  const doc = new PDFDocument({
+    size: 'A4',
+    margin: 48,
+    info: { Title: `${t('bakery.title')} ${report.campaign.name}`, Author: brand.orgName },
+  });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve, reject) => {
@@ -86,11 +92,19 @@ export function bakeryPdf(report: BakeryReport, locale: Locale): Promise<Buffer>
     doc.on('error', reject);
   });
   const width = doc.page.width - 96;
-  const now = new Date().toLocaleString(locale === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zurich' });
+  const now = new Date().toLocaleString(locale === 'de' ? 'de-CH' : 'en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Zurich',
+  });
 
   doc.rect(48, 40, width * 0.6, 3).fill(brand.primary);
   doc.rect(48 + width * 0.6, 40, width * 0.4, 3).fill(brand.secondary);
-  doc.font('Helvetica-Bold').fontSize(22).fillColor('#18181b').text(`${t('bakery.title')} · ${report.campaign.name}`, 48, 56);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(22)
+    .fillColor('#18181b')
+    .text(`${t('bakery.title')} · ${report.campaign.name}`, 48, 56);
   doc
     .font('Helvetica')
     .fontSize(10)
@@ -109,8 +123,15 @@ export function bakeryPdf(report: BakeryReport, locale: Locale): Promise<Buffer>
     for (const line of lines) {
       if (doc.y > doc.page.height - 80) doc.addPage();
       const y = doc.y;
-      doc.font('Helvetica').fontSize(size).fillColor('#18181b').text(`${line.productName} ${line.sizeLabel}`, 48, y, { width: width - 90 });
-      doc.font('Helvetica-Bold').fontSize(size).text(String(line.quantity), 48 + width - 90, y, { width: 90, align: 'right' });
+      doc
+        .font('Helvetica')
+        .fontSize(size)
+        .fillColor('#18181b')
+        .text(`${line.productName} ${line.sizeLabel}`, 48, y, { width: width - 90 });
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(size)
+        .text(String(line.quantity), 48 + width - 90, y, { width: 90, align: 'right' });
       doc
         .moveTo(48, doc.y + 3)
         .lineTo(48 + width, doc.y + 3)
@@ -170,7 +191,11 @@ export async function ordersCsv(campaignId: number, locale: Locale): Promise<str
     ? ['Nummer', 'Status', 'Name', 'E-Mail', 'Telefon', 'Strasse', 'Nr.', 'PLZ', 'Ort', 'Adresse von Hand']
     : ['Number', 'Status', 'Name', 'E-mail', 'Phone', 'Street', 'No.', 'Postal code', 'Place', 'Address by hand'];
   header.push(...sizes.map((s) => s.label));
-  header.push(...(de ? ['Stück', 'Spende', 'Total', 'Zahlart', 'Bezahlt', 'Bezahlt via', 'Route', 'Bemerkung', 'Bestellt am'] : ['Pieces', 'Donation', 'Total', 'Payment', 'Paid', 'Paid via', 'Route', 'Note', 'Ordered at']));
+  header.push(
+    ...(de
+      ? ['Stück', 'Spende', 'Total', 'Zahlart', 'Bezahlt', 'Bezahlt via', 'Route', 'Bemerkung', 'Bestellt am']
+      : ['Pieces', 'Donation', 'Total', 'Payment', 'Paid', 'Paid via', 'Route', 'Note', 'Ordered at'])
+  );
 
   const rows = orders.map((o) => {
     const qty = (id: number) => o.items.filter((i) => i.productSizeId === id).reduce((s, i) => s + i.quantity, 0);

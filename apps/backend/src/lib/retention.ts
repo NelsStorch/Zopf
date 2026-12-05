@@ -34,8 +34,13 @@ export async function applyRetention(now = new Date()) {
     },
   });
   const outbox = await prisma.outboxMail.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 14 * 86_400_000) } } });
-  const reminders = await prisma.reminderContact.deleteMany({ where: { lastRemindedAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } } });
-  const ips = await prisma.auditLog.updateMany({ where: { ip: { not: null }, createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } }, data: { ip: null } });
+  const reminders = await prisma.reminderContact.deleteMany({
+    where: { lastRemindedAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } },
+  });
+  const ips = await prisma.auditLog.updateMany({
+    where: { ip: { not: null }, createdAt: { lt: new Date(now.getTime() - 90 * 86_400_000) } },
+    data: { ip: null },
+  });
   return { anonymized: anonymized.count, outbox: outbox.count, ips: ips.count, reminders: reminders.count };
 }
 

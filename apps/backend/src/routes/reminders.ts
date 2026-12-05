@@ -19,7 +19,9 @@ async function handle<T>(reply: FastifyReply, work: () => Promise<T>) {
 export async function adminReminderRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.authenticate);
 
-  app.get('/campaigns/:id/reminders', { schema: { params: IdParams } }, async (request) => reminderStatus(IdParams.parse(request.params).id));
+  app.get('/campaigns/:id/reminders', { schema: { params: IdParams } }, async (request) =>
+    reminderStatus(IdParams.parse(request.params).id)
+  );
 
   /** The mail as HTML for the preview frame; locked down, it is shown inside the admin. */
   app.get('/campaigns/:id/reminders/preview', { schema: { params: IdParams } }, async (request, reply) => {

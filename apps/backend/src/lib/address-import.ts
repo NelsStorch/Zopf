@@ -183,7 +183,9 @@ export async function startAddressImport(zipCodes: string[], userId: number, log
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log.error({ err }, 'Adressimport fehlgeschlagen');
-      await prisma.addressImport.update({ where: { id: record.id }, data: { error: message.slice(0, 500), finishedAt: new Date() } }).catch(() => {});
+      await prisma.addressImport
+        .update({ where: { id: record.id }, data: { error: message.slice(0, 500), finishedAt: new Date() } })
+        .catch(() => {});
     } finally {
       if (!localFile) await fs.promises.rm(tmp, { force: true });
       Object.assign(state, { running: false, phase: null });

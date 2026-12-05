@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { FastifyBaseLogger } from 'fastify';
 import { prisma } from './prisma.js';
+import { initSettings } from './settings.js';
 
 /**
  * A database without any account gets one administrator "admin". The password
@@ -9,6 +10,8 @@ import { prisma } from './prisma.js';
  * either way it must be changed at the first login.
  */
 export async function bootstrap(log: FastifyBaseLogger) {
+  await initSettings(log);
+
   if ((await prisma.user.count()) > 0) return;
   const given = process.env.INITIAL_ADMIN_PASSWORD?.trim();
   const password = given || crypto.randomBytes(12).toString('base64url');

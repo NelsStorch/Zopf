@@ -39,7 +39,12 @@ export function AddressDirectory({ locale, zipCodes }: { locale: Locale; zipCode
   const counts = new Map(status?.counts.map((c) => [c.zip, c.count]) ?? []);
   const missing = zipCodes.filter((zip) => !counts.get(zip));
   const last = status?.last;
-  const when = (iso: string) => new Date(iso).toLocaleString(locale === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zurich' });
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(locale === 'de' ? 'de-CH' : 'en-GB', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Europe/Zurich',
+    });
 
   return (
     <section className="space-y-4 rounded-2xl border border-zinc-200 p-5 dark:border-zinc-800">
@@ -54,13 +59,18 @@ export function AddressDirectory({ locale, zipCodes }: { locale: Locale; zipCode
             <div className="flex flex-wrap gap-2 text-sm">
               <span className="text-zinc-500">{t('addresses.counts')}:</span>
               {zipCodes.map((zip) => (
-                <span key={zip} className={`rounded-full px-2.5 py-0.5 ${counts.get(zip) ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'}`}>
+                <span
+                  key={zip}
+                  className={`rounded-full px-2.5 py-0.5 ${counts.get(zip) ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'}`}
+                >
                   {zip}: {(counts.get(zip) ?? 0).toLocaleString('de-CH')}
                 </span>
               ))}
             </div>
           )}
-          {missing.length > 0 && !status?.running && <p className="text-sm text-amber-700 dark:text-amber-400">{t('addresses.missingZip', { zips: missing.join(', ') })}</p>}
+          {missing.length > 0 && !status?.running && (
+            <p className="text-sm text-amber-700 dark:text-amber-400">{t('addresses.missingZip', { zips: missing.join(', ') })}</p>
+          )}
 
           {status?.running ? (
             <p role="status" className="flex items-center gap-2 text-sm">

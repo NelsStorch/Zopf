@@ -26,7 +26,7 @@ describe('mail templates', () => {
   it('lists items, donation and total, and the link', () => {
     const mail = confirmRequestMail(summary, 'https://example.ch/bestellung/bestaetigen/abc');
     expect(mail.text).toContain('2 × Butterzopf 500 g: CHF 16.00');
-    expect(mail.text).toContain('Spende: CHF 4.00');
+    expect(mail.text).toContain('Freiwilliger Zustupf: CHF 4.00');
     expect(mail.text).toContain('Total: CHF 20.00');
     expect(mail.text).toContain('https://example.ch/bestellung/bestaetigen/abc');
   });

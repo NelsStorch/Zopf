@@ -51,11 +51,17 @@ export function applyLocal(route: DeliveryRoute, event: DeliveryEvent): Delivery
       if (event.field === 'delivery') return { ...s, deliveryStatus: event.value };
       if (event.field === 'note') return { ...s, deliveryNote: event.value || null };
       if (s.paymentStatus === 'PAID' && s.paidVia === 'BANK') return s;
-      return event.value === 'OPEN' ? { ...s, paymentStatus: 'OPEN', paidVia: null } : { ...s, paymentStatus: 'PAID', paidVia: event.value };
+      return event.value === 'OPEN'
+        ? { ...s, paymentStatus: 'OPEN', paidVia: null }
+        : { ...s, paymentStatus: 'PAID', paidVia: event.value };
     }),
   };
 }
 
-export function newEvent<F extends DeliveryEvent['field']>(orderId: number, field: F, value: Extract<DeliveryEvent, { field: F }>['value']): DeliveryEvent {
+export function newEvent<F extends DeliveryEvent['field']>(
+  orderId: number,
+  field: F,
+  value: Extract<DeliveryEvent, { field: F }>['value']
+): DeliveryEvent {
   return { clientEventId: crypto.randomUUID(), orderId, field, value, clientCreatedAt: new Date().toISOString() } as DeliveryEvent;
 }

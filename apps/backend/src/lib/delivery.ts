@@ -3,7 +3,14 @@ import { prisma } from './prisma.js';
 import { config } from './config.js';
 import { formatNumber } from './orders.js';
 
-type Route = { id: number; name: string; color: string; leaders: string | null; campaign: { name: string; deliveryDate: Date; deliveryTimeText: string | null }; depot: { name: string; street: string; houseNumber: string; zip: string; city: string; lat: number | null; lng: number | null } | null };
+type Route = {
+  id: number;
+  name: string;
+  color: string;
+  leaders: string | null;
+  campaign: { name: string; deliveryDate: Date; deliveryTimeText: string | null };
+  depot: { name: string; street: string; houseNumber: string; zip: string; city: string; lat: number | null; lng: number | null } | null;
+};
 
 /** Everything the delivery view of one route shows. */
 export async function deliveryRoute(route: Route): Promise<DeliveryRoute> {
@@ -21,7 +28,12 @@ export async function deliveryRoute(route: Route): Promise<DeliveryRoute> {
       deliveryTimeText: route.campaign.deliveryTimeText,
     },
     depot: depot
-      ? { name: depot.name, address: `${`${depot.street} ${depot.houseNumber}`.trim()}, ${depot.zip} ${depot.city}`, lat: depot.lat, lng: depot.lng }
+      ? {
+          name: depot.name,
+          address: `${`${depot.street} ${depot.houseNumber}`.trim()}, ${depot.zip} ${depot.city}`,
+          lat: depot.lat,
+          lng: depot.lng,
+        }
       : null,
     stops: orders.map((o, index) => ({
       orderId: o.id,
@@ -57,7 +69,9 @@ function changeFor(event: DeliveryEvent, order: { paymentStatus: 'OPEN' | 'PAID'
     case 'payment':
       // A payment by bank (ticked off in the admin) is not the team's to undo or overwrite.
       if (order.paymentStatus === 'PAID' && order.paidVia === 'BANK') return null;
-      return event.value === 'OPEN' ? { paymentStatus: 'OPEN' as const, paidVia: null, paidAt: null } : { paymentStatus: 'PAID' as const, paidVia: event.value, paidAt: at };
+      return event.value === 'OPEN'
+        ? { paymentStatus: 'OPEN' as const, paidVia: null, paidAt: null }
+        : { paymentStatus: 'PAID' as const, paidVia: event.value, paidAt: at };
   }
 }
 
@@ -83,7 +97,14 @@ export async function applyDeliveryEvents(routeId: number, events: DeliveryEvent
       const later = await prisma.deliveryEvent.findFirst({ where: { orderId: order.id, field: event.field, clientCreatedAt: { gt: at } } });
       await prisma.$transaction(async (tx) => {
         await tx.deliveryEvent.create({
-          data: { clientEventId: event.clientEventId, orderId: order.id, routeId, field: event.field, value: event.value, clientCreatedAt: at },
+          data: {
+            clientEventId: event.clientEventId,
+            orderId: order.id,
+            routeId,
+            field: event.field,
+            value: event.value,
+            clientCreatedAt: at,
+          },
         });
         const change = later ? null : changeFor(event, order, at);
         if (change) await tx.order.update({ where: { id: order.id }, data: change });

@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { formatChf, formatDate, readableOn, translator, type Locale, type Translator } from '@zopf/shared';
 import { config } from './config.js';
 import { escapeHtml, type Mail, type MailAttachment } from './mail.js';
@@ -44,7 +46,9 @@ function summaryHtml(s: OrderSummary, t: Translator): string {
   const row = (label: string, value: string, bold = false) =>
     `<tr><td style="padding:6px 0;border-bottom:1px solid #e4e4e7;${bold ? 'font-weight:700;' : ''}">${label}</td><td style="padding:6px 0 6px 16px;border-bottom:1px solid #e4e4e7;text-align:right;white-space:nowrap;${bold ? 'font-weight:700;' : ''}">${value}</td></tr>`;
   const rows = [
-    ...s.items.map((i) => row(`${i.quantity} × ${escapeHtml(i.productName)} ${escapeHtml(i.sizeLabel)}`, chf(i.quantity * i.unitPriceRappen))),
+    ...s.items.map((i) =>
+      row(`${i.quantity} × ${escapeHtml(i.productName)} ${escapeHtml(i.sizeLabel)}`, chf(i.quantity * i.unitPriceRappen))
+    ),
     ...(s.donationRappen > 0 ? [row(escapeHtml(t('summary.donation')), chf(s.donationRappen))] : []),
     row(escapeHtml(t('summary.total')), chf(s.totalRappen), true),
   ].join('');
@@ -52,10 +56,58 @@ function summaryHtml(s: OrderSummary, t: Translator): string {
   return `${s.number ? `<p style="margin:0 0 8px;color:#52525b;">${escapeHtml(t('summary.number'))}: <strong>${escapeHtml(s.number)}</strong></p>` : ''}<table role="presentation" style="width:100%;border-collapse:collapse;margin:8px 0 16px;">${rows}</table><p style="margin:0 0 16px;"><span style="color:#52525b;">${escapeHtml(t('summary.address'))}:</span><br>${address}</p>`;
 }
 
+function getBrandLogoAttachment(): MailAttachment | null {
+  const candidates = ['logo.png', 'cevi_illnau.png', 'logo.jpg', 'logo.jpeg'];
+  const dirs = [
+    config.brandingDir,
+    path.resolve(process.cwd(), 'branding'),
+    path.resolve(process.cwd(), '../../branding'),
+    path.resolve(process.cwd(), '../branding'),
+    path.resolve(process.cwd(), 'public'),
+    path.resolve(process.cwd(), '../../apps/web/public'),
+  ];
+  for (const dir of dirs) {
+    for (const file of candidates) {
+      const full = path.join(dir, file);
+      if (fs.existsSync(full)) {
+        try {
+          const content = fs.readFileSync(full);
+          const ext = path.extname(file).toLowerCase();
+          const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+          return { filename: file, content, contentType, cid: 'brand-logo' };
+        } catch {
+          // continue
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function render(locale: Locale, subject: string, blocks: Block[]): Mail & { locale: Locale } {
   const brand = config.brand;
   const t = translator(locale);
-  const footer = [t('mail.footerSent', { appName: brand.appName, orgName: brand.orgName }), brand.postalAddress, brand.contactEmail].filter(Boolean) as string[];
+  const footer = [t('mail.footerSent', { appName: brand.appName, orgName: brand.orgName }), brand.postalAddress, brand.contactEmail].filter(
+    Boolean
+  ) as string[];
+  const logo = getBrandLogoAttachment();
+
+  const logoHtml = logo
+    ? `<img src="cid:brand-logo" alt="${escapeHtml(brand.orgName)}" height="46" style="display:block;max-height:46px;width:auto;border:0;outline:none;" />`
+    : `<img src="${escapeHtml(config.publicUrl)}/brand/logo" alt="${escapeHtml(brand.orgName)}" height="46" style="display:block;max-height:46px;width:auto;border:0;outline:none;" />`;
+
+  const headerHtml = `
+<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 20px;">
+  <tr>
+    <td style="vertical-align:middle;width:54px;">
+      ${logoHtml}
+    </td>
+    <td style="vertical-align:middle;padding-left:14px;">
+      <span style="font-size:18px;font-weight:700;color:#18181b;letter-spacing:-0.02em;line-height:1.2;display:block;">${escapeHtml(brand.appName)}</span>
+      <span style="font-size:13px;font-weight:500;color:#71717a;line-height:1.2;display:block;">${escapeHtml(brand.orgName)}</span>
+    </td>
+  </tr>
+</table>`;
 
   const text = [
     ...blocks.flatMap((b) => {
@@ -83,13 +135,13 @@ function render(locale: Locale, subject: string, blocks: Block[]): Mail & { loca
 <div style="max-width:560px;margin:0 auto;padding:24px 16px;">
 <div style="height:6px;background:linear-gradient(90deg,${brand.primary} 60%,${brand.secondary} 60%);border-radius:6px 6px 0 0;"></div>
 <div style="background:#ffffff;padding:24px;border-radius:0 0 8px 8px;">
-<p style="margin:0 0 20px;font-size:18px;font-weight:700;">${escapeHtml(brand.appName)} <span style="font-weight:400;color:#71717a;">· ${escapeHtml(brand.orgName)}</span></p>
+${headerHtml}
 ${body}
 </div>
 <p style="margin:16px 0 0;font-size:12px;color:#71717a;line-height:1.5;">${footer.map(escapeHtml).join('<br>')}</p>
 </div></body></html>`;
 
-  return { to: '', subject, text, html, locale };
+  return { to: '', subject, text, html, locale, attachments: logo ? [logo] : undefined };
 }
 
 /** The QR invoice that goes with a mail, and its due date. */
@@ -128,19 +180,22 @@ export function confirmedMail(
 ): Mail {
   const t = translator(s.locale);
   const number = s.number ?? '';
+  const base = render(s.locale, t(kind === 'confirmed' ? 'mail.confirmed.subject' : 'mail.changed.subject', { number }), [
+    { p: t('mail.greeting', { name: s.customerName }) },
+    { p: t(kind === 'confirmed' ? 'mail.confirmed.intro' : 'mail.changed.intro') },
+    { summary: s },
+    { p: t('mail.delivery', { date: formatDate(s.campaign.deliveryDate, s.locale) }) },
+    paymentBlock(s, t, invoice),
+    ...(s.address.manual ? [{ p: t('mail.addressCheck') }] : []),
+    { button: { label: t('mail.manage'), url: manageUrl } },
+    { small: t('mail.manageUntil', { date: deadlineText(s.campaign.orderDeadline, s.locale) }) },
+  ]);
+  const attachments = [...(base.attachments ?? [])];
+  if (invoice) attachments.push(invoice.attachment);
   return {
-    ...render(s.locale, t(kind === 'confirmed' ? 'mail.confirmed.subject' : 'mail.changed.subject', { number }), [
-      { p: t('mail.greeting', { name: s.customerName }) },
-      { p: t(kind === 'confirmed' ? 'mail.confirmed.intro' : 'mail.changed.intro') },
-      { summary: s },
-      { p: t('mail.delivery', { date: formatDate(s.campaign.deliveryDate, s.locale) }) },
-      paymentBlock(s, t, invoice),
-      ...(s.address.manual ? [{ p: t('mail.addressCheck') }] : []),
-      { button: { label: t('mail.manage'), url: manageUrl } },
-      { small: t('mail.manageUntil', { date: deadlineText(s.campaign.orderDeadline, s.locale) }) },
-    ]),
+    ...base,
     to: s.email,
-    attachments: invoice ? [invoice.attachment] : undefined,
+    attachments: attachments.length > 0 ? attachments : undefined,
   };
 }
 
@@ -148,16 +203,18 @@ export function confirmedMail(
 export function paymentReminderMail(s: OrderSummary, manageUrl: string, invoice: InvoiceAttachment): Mail {
   const t = translator(s.locale);
   const number = s.number ?? '';
+  const base = render(s.locale, t('mail.reminder.subject', { number }), [
+    { p: t('mail.greeting', { name: s.customerName }) },
+    { p: t('mail.reminder.intro', { number, amount: formatChf(s.totalRappen, s.locale) }) },
+    { summary: s },
+    { p: t('mail.reminder.already') },
+    { button: { label: t('mail.manage'), url: manageUrl } },
+  ]);
+  const attachments = [...(base.attachments ?? []), invoice.attachment];
   return {
-    ...render(s.locale, t('mail.reminder.subject', { number }), [
-      { p: t('mail.greeting', { name: s.customerName }) },
-      { p: t('mail.reminder.intro', { number, amount: formatChf(s.totalRappen, s.locale) }) },
-      { summary: s },
-      { p: t('mail.reminder.already') },
-      { button: { label: t('mail.manage'), url: manageUrl } },
-    ]),
+    ...base,
     to: s.email,
-    attachments: [invoice.attachment],
+    attachments,
   };
 }
 
@@ -200,7 +257,12 @@ export function reminderMail(
   return {
     ...render(locale, t('reminder.subject', { appName }), [
       { p: t('reminder.intro', { appName }) },
-      { p: t('reminder.dates', { delivery: formatDate(campaign.deliveryDate, locale), deadline: deadlineText(campaign.orderDeadline, locale) }) },
+      {
+        p: t('reminder.dates', {
+          delivery: formatDate(campaign.deliveryDate, locale),
+          deadline: deadlineText(campaign.orderDeadline, locale),
+        }),
+      },
       { button: { label: t('reminder.button'), url: links.order } },
       { small: t('reminder.once') },
       { small: t('reminder.unsubscribe', { url: links.unsubscribe }) },

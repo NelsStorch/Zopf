@@ -92,6 +92,13 @@ export async function loadPublicCampaign(locale: 'de' | 'en'): Promise<PublicCam
     (await prisma.campaign.findFirst({ where: { status: 'OPEN' }, orderBy: { deliveryDate: 'desc' }, include })) ??
     (await prisma.campaign.findFirst({ where: { status: 'CLOSED' }, orderBy: { deliveryDate: 'desc' }, include }));
   if (!campaign) return null;
+  const [confirmedOrders, pieceAgg] = await Promise.all([
+    prisma.order.count({ where: { campaignId: campaign.id, status: 'CONFIRMED' } }),
+    prisma.orderItem.aggregate({
+      where: { order: { campaignId: campaign.id, status: 'CONFIRMED' } },
+      _sum: { quantity: true },
+    }),
+  ]);
   const en = locale === 'en';
   return {
     slug: campaign.slug,
@@ -104,6 +111,10 @@ export async function loadPublicCampaign(locale: 'de' | 'en'): Promise<PublicCam
     purposeHtml: renderMarkdown((en ? campaign.purposeEn : null) ?? campaign.purposeDe),
     qrInvoiceAvailable: config.bankAccount !== null,
     zipCodes: campaign.zipCodes,
+    stats: {
+      confirmedOrders,
+      orderedPieces: pieceAgg._sum.quantity ?? 0,
+    },
     products: campaign.products
       .filter((p) => p.sizes.length > 0)
       .map((p) => ({

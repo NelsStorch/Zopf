@@ -7,7 +7,15 @@ import { api, errorMessage } from '@/lib/client';
 import { Button, Field, inputClass, Notice } from './ui';
 
 /** Start points of the routes: any number, each with a name and an address. */
-export function DepotsEditor({ locale, campaign, onChange }: { locale: Locale; campaign: AdminCampaign; onChange: (c: AdminCampaign) => void }) {
+export function DepotsEditor({
+  locale,
+  campaign,
+  onChange,
+}: {
+  locale: Locale;
+  campaign: AdminCampaign;
+  onChange: (c: AdminCampaign) => void;
+}) {
   const t = translator(locale);
   const [adding, setAdding] = useState(false);
   const [manual, setManual] = useState(false);

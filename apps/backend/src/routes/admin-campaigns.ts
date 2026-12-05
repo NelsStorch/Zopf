@@ -104,7 +104,8 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
     if (input.orderPrefix !== current.orderPrefix) {
       // Numbers already handed out must stay the same (invoices, payments).
       if (current._count.orders > 0) return conflict(reply, 'prefix_locked');
-      if (await prisma.campaign.findFirst({ where: { orderPrefix: input.orderPrefix, id: { not: id } } })) return conflict(reply, 'prefix_taken');
+      if (await prisma.campaign.findFirst({ where: { orderPrefix: input.orderPrefix, id: { not: id } } }))
+        return conflict(reply, 'prefix_taken');
     }
     // The public link keeps its slug once the campaign is open.
     const slug = current.status === 'DRAFT' && input.name !== current.name ? await uniqueSlug(input.name, id) : current.slug;
@@ -144,9 +145,14 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
 
     const deliveryDay = shiftYear(source.deliveryDate.toISOString().slice(0, 10));
     const year = deliveryDay.slice(0, 4);
-    const name = source.name.includes(String(Number(year) - 1)) ? source.name.replace(String(Number(year) - 1), year) : `${source.name} ${year}`;
-    let prefix = source.orderPrefix.includes(String(Number(year) - 1)) ? source.orderPrefix.replace(String(Number(year) - 1), year) : `${source.orderPrefix}-${year}`;
-    for (let n = 2; await prisma.campaign.findFirst({ where: { orderPrefix: prefix } }); n++) prefix = `${prefix.replace(/-\d+$/, '')}-${n}`;
+    const name = source.name.includes(String(Number(year) - 1))
+      ? source.name.replace(String(Number(year) - 1), year)
+      : `${source.name} ${year}`;
+    let prefix = source.orderPrefix.includes(String(Number(year) - 1))
+      ? source.orderPrefix.replace(String(Number(year) - 1), year)
+      : `${source.orderPrefix}-${year}`;
+    for (let n = 2; await prisma.campaign.findFirst({ where: { orderPrefix: prefix } }); n++)
+      prefix = `${prefix.replace(/-\d+$/, '')}-${n}`;
 
     const deadlineShift = source.deliveryDate.getTime() - source.orderDeadline.getTime();
     const copy = await prisma.campaign.create({
@@ -185,7 +191,13 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
             sortOrder: p.sortOrder,
             isActive: p.isActive,
             sizes: {
-              create: p.sizes.map((s) => ({ labelDe: s.labelDe, labelEn: s.labelEn, priceRappen: s.priceRappen, sortOrder: s.sortOrder, isActive: s.isActive })),
+              create: p.sizes.map((s) => ({
+                labelDe: s.labelDe,
+                labelEn: s.labelEn,
+                priceRappen: s.priceRappen,
+                sortOrder: s.sortOrder,
+                isActive: s.isActive,
+              })),
             },
           })),
         },
@@ -219,7 +231,9 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
   app.put('/campaigns/:id/products/order', { schema: { params: IdParams, body: ReorderSchema } }, async (request, reply) => {
     const { id } = IdParams.parse(request.params);
     const { ids } = ReorderSchema.parse(request.body);
-    await prisma.$transaction(ids.map((productId, index) => prisma.product.updateMany({ where: { id: productId, campaignId: id }, data: { sortOrder: index } })));
+    await prisma.$transaction(
+      ids.map((productId, index) => prisma.product.updateMany({ where: { id: productId, campaignId: id }, data: { sortOrder: index } }))
+    );
     return sendCampaign(reply, id);
   });
 
@@ -258,7 +272,9 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
     const { ids } = ReorderSchema.parse(request.body);
     const product = await prisma.product.findUnique({ where: { id } });
     if (!product) return notFound(reply);
-    await prisma.$transaction(ids.map((sizeId, index) => prisma.productSize.updateMany({ where: { id: sizeId, productId: id }, data: { sortOrder: index } })));
+    await prisma.$transaction(
+      ids.map((sizeId, index) => prisma.productSize.updateMany({ where: { id: sizeId, productId: id }, data: { sortOrder: index } }))
+    );
     return sendCampaign(reply, product.campaignId);
   });
 
@@ -277,7 +293,10 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
 
   app.delete('/sizes/:id', { schema: { params: IdParams } }, async (request, reply) => {
     const { id } = IdParams.parse(request.params);
-    const size = await prisma.productSize.findUnique({ where: { id }, include: { product: true, _count: { select: { orderItems: true } } } });
+    const size = await prisma.productSize.findUnique({
+      where: { id },
+      include: { product: true, _count: { select: { orderItems: true } } },
+    });
     if (!size) return notFound(reply);
     if (size._count.orderItems > 0) return conflict(reply, 'in_use');
     await prisma.productSize.delete({ where: { id } });

@@ -5,7 +5,17 @@ import QRCode from 'qrcode';
 import { translator, type Locale } from '@zopf/shared';
 
 /** The club's TWINT code full screen, for the customer to scan at the door (made on the phone, also offline). */
-export function TwintDialog({ locale, payload, amount, onClose }: { locale: Locale; payload: string; amount: string; onClose: () => void }) {
+export function TwintDialog({
+  locale,
+  payload,
+  amount,
+  onClose,
+}: {
+  locale: Locale;
+  payload: string;
+  amount: string;
+  onClose: () => void;
+}) {
   const t = translator(locale);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -20,7 +30,12 @@ export function TwintDialog({ locale, payload, amount, onClose }: { locale: Loca
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('delivery.twintTitle')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('delivery.twintTitle')}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+    >
       <div className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 text-center text-zinc-900">
         <h2 className="text-xl font-bold">{t('delivery.twintTitle')}</h2>
         <p className="text-2xl font-bold">{t('delivery.twintAmount', { amount })}</p>

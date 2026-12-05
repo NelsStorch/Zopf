@@ -16,6 +16,7 @@ export interface MailAttachment {
   /** Base64 in the outbox, Buffer when sending. */
   content: Buffer;
   contentType: string;
+  cid?: string;
 }
 
 export interface Mail {
@@ -59,7 +60,8 @@ async function deliver(mail: Mail, log: FastifyBaseLogger): Promise<void> {
   if (!t) {
     // Local and test installations (MAIL_ENV_LABEL set) write the mail to the log, so the flow
     // can be tried without a mail server; the text holds the links. Production only warns.
-    if (process.env.NODE_ENV === 'production' && !env('MAIL_ENV_LABEL')) log.warn({ subject: mail.subject }, 'SMTP_HOST fehlt, Mail nicht versendet');
+    if (process.env.NODE_ENV === 'production' && !env('MAIL_ENV_LABEL'))
+      log.warn({ subject: mail.subject }, 'SMTP_HOST fehlt, Mail nicht versendet');
     else log.info({ to: mail.to, subject: mail.subject, text: mail.text }, 'Mail (nicht versendet, kein SMTP_HOST)');
     return;
   }
@@ -107,9 +109,21 @@ async function retryOutbox(log: FastifyBaseLogger) {
     orderBy: { nextAttempt: 'asc' },
   });
   for (const entry of due) {
-    const payload = entry.payload as unknown as Omit<Mail, 'attachments'> & { attachments: { filename: string; content: string; contentType: string }[] };
+    // Mehrere Backend-Replikas: nur wer den Eintrag zuerst beansprucht, versendet ihn. Stürzt der Pod ab,
+    // wird er nach 10 Minuten erneut versucht.
+    const claimed = await prisma.outboxMail.updateMany({
+      where: { id: entry.id, nextAttempt: entry.nextAttempt },
+      data: { nextAttempt: new Date(Date.now() + 10 * 60_000) },
+    });
+    if (claimed.count === 0) continue;
+    const payload = entry.payload as unknown as Omit<Mail, 'attachments'> & {
+      attachments: { filename: string; content: string; contentType: string }[];
+    };
     try {
-      await deliver({ ...payload, attachments: payload.attachments.map((a) => ({ ...a, content: Buffer.from(a.content, 'base64') })) }, log);
+      await deliver(
+        { ...payload, attachments: payload.attachments.map((a) => ({ ...a, content: Buffer.from(a.content, 'base64') })) },
+        log
+      );
       await prisma.outboxMail.delete({ where: { id: entry.id } });
       log.info({ subject: payload.subject }, 'Mail aus dem Postausgang versendet');
     } catch (err) {

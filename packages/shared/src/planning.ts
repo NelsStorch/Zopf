@@ -54,9 +54,27 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
  * change the same thing, the later one (by the phone's clock) wins.
  */
 export const DeliveryEventSchema = z.discriminatedUnion('field', [
-  z.object({ clientEventId: z.uuid(), orderId: z.number().int().positive(), clientCreatedAt: z.iso.datetime(), field: z.literal('delivery'), value: z.enum(DELIVERY_STATUSES) }),
-  z.object({ clientEventId: z.uuid(), orderId: z.number().int().positive(), clientCreatedAt: z.iso.datetime(), field: z.literal('payment'), value: z.enum(['CASH', 'TWINT', 'OPEN']) }),
-  z.object({ clientEventId: z.uuid(), orderId: z.number().int().positive(), clientCreatedAt: z.iso.datetime(), field: z.literal('note'), value: z.string().trim().max(500) }),
+  z.object({
+    clientEventId: z.uuid(),
+    orderId: z.number().int().positive(),
+    clientCreatedAt: z.iso.datetime(),
+    field: z.literal('delivery'),
+    value: z.enum(DELIVERY_STATUSES),
+  }),
+  z.object({
+    clientEventId: z.uuid(),
+    orderId: z.number().int().positive(),
+    clientCreatedAt: z.iso.datetime(),
+    field: z.literal('payment'),
+    value: z.enum(['CASH', 'TWINT', 'OPEN']),
+  }),
+  z.object({
+    clientEventId: z.uuid(),
+    orderId: z.number().int().positive(),
+    clientCreatedAt: z.iso.datetime(),
+    field: z.literal('note'),
+    value: z.string().trim().max(500),
+  }),
 ]);
 export type DeliveryEvent = z.infer<typeof DeliveryEventSchema>;
 export const DeliveryEventsSchema = z.object({ events: z.array(DeliveryEventSchema).min(1).max(200) });

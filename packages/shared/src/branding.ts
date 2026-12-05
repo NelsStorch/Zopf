@@ -30,6 +30,9 @@ export interface Brand {
   contactEmail: string | null;
   imprintUrl: string | null;
   postalAddress: string | null;
+  causeTitle: string | null;
+  causeText: string | null;
+  causeUrl: string | null;
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -71,5 +74,9 @@ export function brandFromEnv(env: Record<string, string | undefined>): Brand {
     contactEmail: text(env.CONTACT_EMAIL),
     imprintUrl: text(env.LEGAL_IMPRINT_URL),
     postalAddress: text(env.LEGAL_POSTAL_ADDRESS),
+    causeTitle: text(env.ORG_CAUSE_TITLE) ?? 'Bau Cevi-Huus',
+    causeText:
+      text(env.ORG_CAUSE) ?? text(env.CAMPAIGN_PURPOSE) ?? 'Der gesamte Erlös fliesst direkt in den Bau unseres ersten eigenen Cevi-Huus.',
+    causeUrl: text(env.ORG_CAUSE_URL) ?? 'https://www.cevihaus.ch/',
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { brandFromEnv, DEFAULT_BRAND, normalizeHex, readableOn } from './branding.js';
 import { resolveLocale, translator } from './i18n/index.js';
 import { formatChf, parseChf } from './money.js';
+import { CreateUserSchema, UpdateUserSchema } from './schemas.js';
 
 describe('branding', () => {
   it('falls back to the Cevi defaults', () => {
@@ -50,5 +51,31 @@ describe('money', () => {
     expect(parseChf("1'200,05")).toBe(120005);
     expect(parseChf('-3')).toBeNull();
     expect(parseChf('1.234')).toBeNull();
+  });
+});
+
+describe('user schemas', () => {
+  it('accepts valid user creation input and defaults mustChangePassword', () => {
+    const valid = CreateUserSchema.parse({
+      username: 'nels.storch',
+      displayName: 'Nels Storch',
+      password: 'superSecretPassword123!',
+    });
+    expect(valid.username).toBe('nels.storch');
+    expect(valid.mustChangePassword).toBe(true);
+  });
+
+  it('rejects short passwords and invalid characters in username', () => {
+    expect(CreateUserSchema.safeParse({ username: 'ab', password: 'short' }).success).toBe(false);
+    expect(CreateUserSchema.safeParse({ username: 'bad user!', password: 'longValidPassword123' }).success).toBe(false);
+  });
+
+  it('validates user updates', () => {
+    const updated = UpdateUserSchema.parse({
+      displayName: 'New Name',
+      isActive: false,
+    });
+    expect(updated.isActive).toBe(false);
+    expect(updated.displayName).toBe('New Name');
   });
 });

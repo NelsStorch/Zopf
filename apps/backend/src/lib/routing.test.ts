@@ -4,7 +4,8 @@ import { balancedClusters, haversine, pathLength, sequence, straightLine, type S
 /** A grid of stops around a made-up village; the coordinates only need to be plausible. */
 function grid(n: number, base = { lat: 47.4, lng: 8.7 }, step = 0.002): Stop[] {
   const stops: Stop[] = [];
-  for (let i = 0; i < n; i++) stops.push({ id: i + 1, lat: base.lat + (i % 10) * step, lng: base.lng + Math.floor(i / 10) * step, weight: 1 });
+  for (let i = 0; i < n; i++)
+    stops.push({ id: i + 1, lat: base.lat + (i % 10) * step, lng: base.lng + Math.floor(i / 10) * step, weight: 1 });
   return stops;
 }
 

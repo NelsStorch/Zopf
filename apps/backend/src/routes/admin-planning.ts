@@ -36,7 +36,9 @@ async function routeCampaign(routeId: number) {
 export async function adminPlanningRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.authenticate);
 
-  app.get('/campaigns/:id/planning', { schema: { params: IdParams } }, async (request, reply) => sendPlanning(reply, IdParams.parse(request.params).id));
+  app.get('/campaigns/:id/planning', { schema: { params: IdParams } }, async (request, reply) =>
+    sendPlanning(reply, IdParams.parse(request.params).id)
+  );
 
   app.post('/campaigns/:id/planning/auto', { schema: { params: IdParams, body: AutoPlanSchema } }, async (request, reply) => {
     const { id } = IdParams.parse(request.params);
@@ -53,7 +55,15 @@ export async function adminPlanningRoutes(app: FastifyInstance) {
     return handle(reply, async () => {
       const n = await prisma.route.count({ where: { campaignId: id } });
       const depot = await prisma.depot.findFirst({ where: { campaignId: id }, orderBy: { sortOrder: 'asc' } });
-      await prisma.route.create({ data: { campaignId: id, name: `Route ${n + 1}`, color: ROUTE_COLORS[n % ROUTE_COLORS.length], depotId: depot?.id ?? null, sortOrder: n } });
+      await prisma.route.create({
+        data: {
+          campaignId: id,
+          name: `Route ${n + 1}`,
+          color: ROUTE_COLORS[n % ROUTE_COLORS.length],
+          depotId: depot?.id ?? null,
+          sortOrder: n,
+        },
+      });
       return id;
     });
   });
@@ -63,7 +73,8 @@ export async function adminPlanningRoutes(app: FastifyInstance) {
     const input = RouteInputSchema.parse(request.body);
     return handle(reply, async () => {
       const campaignId = await routeCampaign(id);
-      if (input.depotId !== null && !(await prisma.depot.findFirst({ where: { id: input.depotId, campaignId } }))) throw new PlanningError('not_found', 404);
+      if (input.depotId !== null && !(await prisma.depot.findFirst({ where: { id: input.depotId, campaignId } })))
+        throw new PlanningError('not_found', 404);
       await prisma.route.update({ where: { id }, data: input });
       return campaignId;
     });
@@ -149,10 +160,20 @@ export async function adminPlanningRoutes(app: FastifyInstance) {
   /** All handed-over routes of a campaign in one PDF, for printing at once. */
   app.get('/campaigns/:id/sheets.pdf', { schema: { params: IdParams } }, async (request, reply) => {
     const { id } = IdParams.parse(request.params);
-    const routes = await prisma.route.findMany({ where: { campaignId: id, releasedAt: { not: null } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
+    const routes = await prisma.route.findMany({
+      where: { campaignId: id, releasedAt: { not: null } },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    });
     const locale = resolveLocale(request.cookies[LOCALE_COOKIE], request.headers['accept-language']);
-    const pdf = await routeSheetsPdf(routes.map((r) => r.id), locale);
+    const pdf = await routeSheetsPdf(
+      routes.map((r) => r.id),
+      locale
+    );
     if (!pdf) return reply.status(409).send({ error: 'not_released' });
-    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', pdfDisposition('Routenblaetter.pdf')).header('Cache-Control', 'no-store').send(pdf);
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', pdfDisposition('Routenblaetter.pdf'))
+      .header('Cache-Control', 'no-store')
+      .send(pdf);
   });
 }

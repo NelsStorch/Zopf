@@ -147,7 +147,15 @@ export const AddressImportSchema = z.object({ zipCodes: z.array(z.string().trim(
 export interface AddressImportStatus {
   running: boolean;
   phase: 'download' | 'read' | 'store' | null;
-  last: { id: number; zipCodes: string[]; startedAt: string; finishedAt: string | null; imported: number; removed: number; error: string | null } | null;
+  last: {
+    id: number;
+    zipCodes: string[];
+    startedAt: string;
+    finishedAt: string | null;
+    imported: number;
+    removed: number;
+    error: string | null;
+  } | null;
   /** Addresses in the database per postal code. */
   counts: { zip: string; count: number }[];
 }

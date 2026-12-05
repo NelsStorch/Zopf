@@ -160,7 +160,9 @@ export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], 
   if (stops.length === 0 || stops.length > 300) return null;
   const coords = [start, ...stops].map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
   try {
-    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${profile}/${coords}?annotations=distance`, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${profile}/${coords}?annotations=distance`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) return null;
     const body = (await res.json()) as { code?: string; distances?: (number | null)[][] };
     const m = body.distances;
@@ -173,4 +175,17 @@ export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], 
 }
 
 /** Distinct colours for routes, readable as pins and as text. */
-export const ROUTE_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d', '#7c3aed', '#ea580c', '#0d9488', '#4f46e5'];
+export const ROUTE_COLORS = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#d97706',
+  '#9333ea',
+  '#0891b2',
+  '#db2777',
+  '#65a30d',
+  '#7c3aed',
+  '#ea580c',
+  '#0d9488',
+  '#4f46e5',
+];

@@ -46,7 +46,8 @@ export async function routeSheetData(routeId: number): Promise<SheetData | null>
 
   // Loading list per size, named as in the admin, in product order.
   const names = new Map<number, { productName: string; sizeLabel: string; rank: number }>();
-  for (const p of route.campaign.products) for (const s of p.sizes) names.set(s.id, { productName: p.nameDe, sizeLabel: s.labelDe, rank: p.sortOrder * 1000 + s.sortOrder });
+  for (const p of route.campaign.products)
+    for (const s of p.sizes) names.set(s.id, { productName: p.nameDe, sizeLabel: s.labelDe, rank: p.sortOrder * 1000 + s.sortOrder });
   const load = new Map<string, BakeryLine & { rank: number }>();
   for (const item of orders.flatMap((o) => o.items)) {
     const known = item.productSizeId !== null ? names.get(item.productSizeId) : undefined;
@@ -65,7 +66,12 @@ export async function routeSheetData(routeId: number): Promise<SheetData | null>
   return {
     route: { id: route.id, name: route.name, color: route.color, leaders: route.leaders },
     campaign: { name: route.campaign.name, deliveryDate: route.campaign.deliveryDate, deliveryTimeText: route.campaign.deliveryTimeText },
-    depot: route.depot ? { name: route.depot.name, address: `${`${route.depot.street} ${route.depot.houseNumber}`.trim()}, ${route.depot.zip} ${route.depot.city}` } : null,
+    depot: route.depot
+      ? {
+          name: route.depot.name,
+          address: `${`${route.depot.street} ${route.depot.houseNumber}`.trim()}, ${route.depot.zip} ${route.depot.city}`,
+        }
+      : null,
     link,
     validUntil: linkValidUntil(route.campaign.deliveryDate),
     stops: orders.map((o, index) => ({
@@ -106,13 +112,25 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
   /* ---- header ---- */
   doc.rect(0, 0, doc.page.width, 10).fill(data.route.color);
   drawLogo(doc, M, 26, 30);
-  doc.font('Helvetica').fontSize(9).fillColor(MUTED).text(`${brand.appName} · ${data.campaign.name}`, M + 40, 28);
-  doc.font('Helvetica-Bold').fontSize(24).fillColor(data.route.color).text(`${t('sheet.title')}: ${data.route.name}`, M + 40, 40, { width: width - 40 - 140 });
+  doc
+    .font('Helvetica')
+    .fontSize(9)
+    .fillColor(MUTED)
+    .text(`${brand.appName} · ${data.campaign.name}`, M + 40, 28);
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(24)
+    .fillColor(data.route.color)
+    .text(`${t('sheet.title')}: ${data.route.name}`, M + 40, 40, { width: width - 40 - 140 });
 
   let y = 82;
   const info = (label: string, value: string) => {
     doc.font('Helvetica').fontSize(8).fillColor(MUTED).text(label.toUpperCase(), M, y, { characterSpacing: 0.5 });
-    doc.font('Helvetica').fontSize(10.5).fillColor(INK).text(value, M, y + 10, { width: width - 150 });
+    doc
+      .font('Helvetica')
+      .fontSize(10.5)
+      .fillColor(INK)
+      .text(value, M, y + 10, { width: width - 150 });
     y = doc.y + 6;
   };
   info(
@@ -122,7 +140,11 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
   if (data.depot) info(t('sheet.start'), `${data.depot.name}, ${data.depot.address}`);
   if (data.route.leaders) info(t('sheet.leaders'), data.route.leaders);
   if (collect > 0) {
-    doc.font('Helvetica-Bold').fontSize(12).fillColor(INK).text(t('sheet.collectTotal', { amount: chf(collect) }), M, y + 2);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(12)
+      .fillColor(INK)
+      .text(t('sheet.collectTotal', { amount: chf(collect) }), M, y + 2);
     y = doc.y + 6;
   }
 
@@ -130,16 +152,32 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
   const qrSize = 116;
   const qrX = M + width - qrSize;
   drawBrandedQr(doc, data.link, { x: qrX, y: 28, size: qrSize, primary: brand.primary, secondary: brand.secondary });
-  doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(t('sheet.scan'), qrX - 20, 28 + qrSize + 6, { width: qrSize + 20, align: 'center' });
-  doc.font('Helvetica').fontSize(7).fillColor(MUTED).text(t('sheet.scanHint'), qrX - 20, doc.y + 1, { width: qrSize + 20, align: 'center' });
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .fillColor(INK)
+    .text(t('sheet.scan'), qrX - 20, 28 + qrSize + 6, { width: qrSize + 20, align: 'center' });
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor(MUTED)
+    .text(t('sheet.scanHint'), qrX - 20, doc.y + 1, { width: qrSize + 20, align: 'center' });
   const until = data.validUntil.toLocaleDateString(locale === 'de' ? 'de-CH' : 'en-GB', { timeZone: 'Europe/Zurich' });
-  doc.font('Helvetica').fontSize(7).fillColor(MUTED).text(t('sheet.validUntil', { date: until }), qrX - 20, doc.y + 2, { width: qrSize + 20, align: 'center' });
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor(MUTED)
+    .text(t('sheet.validUntil', { date: until }), qrX - 20, doc.y + 2, { width: qrSize + 20, align: 'center' });
   let qrBottom = doc.y;
   if (twint) {
     const tw = 70;
     const tx = qrX - tw - 24;
     drawPlainQr(doc, twint, tx, 28, tw);
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(INK).text(t('sheet.twint'), tx, 28 + tw + 6, { width: tw, align: 'center' });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .fillColor(INK)
+      .text(t('sheet.twint'), tx, 28 + tw + 6, { width: tw, align: 'center' });
     qrBottom = Math.max(qrBottom, doc.y);
   }
   y = Math.max(y, qrBottom) + 12;
@@ -148,7 +186,11 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
   doc.font('Helvetica-Bold').fontSize(12).fillColor(INK).text(t('sheet.load'), M, y);
   y = doc.y + 4;
   const loadText = data.load.map((l) => `${l.quantity} × ${l.productName} ${l.sizeLabel}`).join('    ');
-  doc.font('Helvetica').fontSize(10.5).fillColor(INK).text(loadText || '–', M, y, { width });
+  doc
+    .font('Helvetica')
+    .fontSize(10.5)
+    .fillColor(INK)
+    .text(loadText || '–', M, y, { width });
   y = doc.y + 14;
 
   /* ---- stops ---- */
@@ -157,11 +199,7 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
   const boxes = 92;
   for (const stop of data.stops) {
     const textWidth = width - 30 - boxes;
-    const lines = [
-      `${stop.customerName}${stop.phone ? ` · ${stop.phone}` : ''}`,
-      stop.items,
-      ...(stop.notes ? [`«${stop.notes}»`] : []),
-    ];
+    const lines = [`${stop.customerName}${stop.phone ? ` · ${stop.phone}` : ''}`, stop.items, ...(stop.notes ? [`«${stop.notes}»`] : [])];
     doc.font('Helvetica').fontSize(9.5);
     const height = Math.max(46, 16 + lines.reduce((h, l) => h + doc.heightOfString(l, { width: textWidth }) + 2, 0) + 14);
     if (y + height > doc.page.height - M - 20) {
@@ -171,8 +209,16 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
     }
     // Number in the route colour.
     doc.circle(M + 11, y + 11, 11).fill(data.route.color);
-    doc.font('Helvetica-Bold').fontSize(10).fillColor('#ffffff').text(String(stop.seq), M, y + 6, { width: 22, align: 'center' });
-    doc.font('Helvetica-Bold').fontSize(11).fillColor(INK).text(stop.address, M + 30, y + 2, { width: textWidth });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor('#ffffff')
+      .text(String(stop.seq), M, y + 6, { width: 22, align: 'center' });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(INK)
+      .text(stop.address, M + 30, y + 2, { width: textWidth });
     let ty = doc.y + 1;
     doc.font('Helvetica').fontSize(9.5).fillColor(INK);
     for (const [i, line] of lines.entries()) {
@@ -185,19 +231,32 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
         : stop.paymentMethod === 'QR_INVOICE'
           ? `${t('sheet.qrUnpaid')}: ${chf(stop.openRappen)}`
           : t('sheet.collect', { amount: chf(stop.openRappen) });
-    doc.font(stop.openRappen > 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).fillColor(stop.openRappen > 0 ? INK : MUTED).text(payment, M + 30, ty + 1, { width: textWidth });
+    doc
+      .font(stop.openRappen > 0 ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(9.5)
+      .fillColor(stop.openRappen > 0 ? INK : MUTED)
+      .text(payment, M + 30, ty + 1, { width: textWidth });
 
     // Boxes to tick on paper.
     const bx = M + width - boxes;
     const box = (label: string, by: number) => {
       doc.lineWidth(1).strokeColor(INK).rect(bx, by, 11, 11).stroke();
-      doc.font('Helvetica').fontSize(8.5).fillColor(INK).text(label, bx + 16, by + 1.5);
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(INK)
+        .text(label, bx + 16, by + 1.5);
     };
     box(t('sheet.delivered'), y + 2);
     if (stop.openRappen > 0) box(t('sheet.cashed'), y + 18);
 
     y += height;
-    doc.moveTo(M, y - 6).lineTo(M + width, y - 6).lineWidth(0.5).strokeColor(LINE).stroke();
+    doc
+      .moveTo(M, y - 6)
+      .lineTo(M + width, y - 6)
+      .lineWidth(0.5)
+      .strokeColor(LINE)
+      .stroke();
   }
 }
 
@@ -205,7 +264,11 @@ function drawSheet(doc: PDFKit.PDFDocument, data: SheetData, locale: Locale) {
 export async function routeSheetsPdf(routeIds: number[], locale: Locale): Promise<Buffer | null> {
   const sheets = (await Promise.all(routeIds.map(routeSheetData))).filter((s): s is SheetData => s !== null);
   if (sheets.length === 0) return null;
-  const doc = new PDFDocument({ size: 'A4', margin: M, info: { Title: `${translator(locale)('sheet.title')} ${sheets[0].campaign.name}`, Author: config.brand.orgName } });
+  const doc = new PDFDocument({
+    size: 'A4',
+    margin: M,
+    info: { Title: `${translator(locale)('sheet.title')} ${sheets[0].campaign.name}`, Author: config.brand.orgName },
+  });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve, reject) => {

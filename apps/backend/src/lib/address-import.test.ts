@@ -32,7 +32,13 @@ describe('collectAddresses', () => {
       new Set(['8000'])
     );
     expect(rows.map((r) => r.egaid)).toEqual(['1', '4']);
-    expect(rows[1]).toMatchObject({ street: 'Dorfstrasse', houseNumber: '12a', zip: '8000', city: 'Musterhausen', searchText: 'dorfstrasse 12a 8000 musterhausen' });
+    expect(rows[1]).toMatchObject({
+      street: 'Dorfstrasse',
+      houseNumber: '12a',
+      zip: '8000',
+      city: 'Musterhausen',
+      searchText: 'dorfstrasse 12a 8000 musterhausen',
+    });
     expect(rows[0].lat).toBeGreaterThan(47);
     expect(rows[0].lng).toBeGreaterThan(8);
   });

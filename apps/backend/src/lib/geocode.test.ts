@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { geocodeAddress } from './geocode.js';
 
-const answer = (results: unknown[]) => (async () => new Response(JSON.stringify({ results }), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
+const answer = (results: unknown[]) =>
+  (async () => new Response(JSON.stringify({ results }), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
 
 const address = { street: 'Bundesplatz', houseNumber: '3', zip: '3011', city: 'Bern' };
 

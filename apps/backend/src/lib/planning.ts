@@ -3,7 +3,17 @@ import { prisma } from './prisma.js';
 import { config } from './config.js';
 import { formatNumber } from './orders.js';
 import { routeLink } from './route-links.js';
-import { balancedClusters, haversine, osrmMatrix, pathLength, ROUTE_COLORS, sequence, straightLine, type Distance, type Point } from './routing.js';
+import {
+  balancedClusters,
+  haversine,
+  osrmMatrix,
+  pathLength,
+  ROUTE_COLORS,
+  sequence,
+  straightLine,
+  type Distance,
+  type Point,
+} from './routing.js';
 
 export class PlanningError extends Error {
   constructor(
@@ -84,7 +94,13 @@ export async function loadPlanning(campaignId: number): Promise<Planning | null>
 
   return {
     campaign: { id: campaign.id, name: campaign.name },
-    depots: campaign.depots.map((d) => ({ id: d.id, name: d.name, lat: d.lat, lng: d.lng, address: `${`${d.street} ${d.houseNumber}`.trim()}, ${d.zip} ${d.city}` })),
+    depots: campaign.depots.map((d) => ({
+      id: d.id,
+      name: d.name,
+      lat: d.lat,
+      lng: d.lng,
+      address: `${`${d.street} ${d.houseNumber}`.trim()}, ${d.zip} ${d.city}`,
+    })),
     routes,
     stops,
     roadDistances: config.osrmUrl !== null,
@@ -115,13 +131,18 @@ export async function optimizeRoute(routeId: number): Promise<void> {
       route.depot && located(route.depot)
         ? route.depot
         : (() => {
-            const c = { lat: withPoint.reduce((s, o) => s + o.lat, 0) / withPoint.length, lng: withPoint.reduce((s, o) => s + o.lng, 0) / withPoint.length };
+            const c = {
+              lat: withPoint.reduce((s, o) => s + o.lat, 0) / withPoint.length,
+              lng: withPoint.reduce((s, o) => s + o.lng, 0) / withPoint.length,
+            };
             return withPoint.reduce((far, o) => (haversine(o, c) > haversine(far, c) ? o : far));
           })();
     const dist = await distances(start, withPoint);
     ordered = sequence(withPoint.length, dist).map((i) => withPoint[i]);
   }
-  await prisma.$transaction([...ordered, ...without].map((o, index) => prisma.order.update({ where: { id: o.id }, data: { routeSeq: index + 1 } })));
+  await prisma.$transaction(
+    [...ordered, ...without].map((o, index) => prisma.order.update({ where: { id: o.id }, data: { routeSeq: index + 1 } }))
+  );
 }
 
 /**
@@ -134,7 +155,7 @@ export async function autoPlan(campaignId: number, count: number, depotIds: numb
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, include: { depots: true, routes: true } });
   if (!campaign) throw new PlanningError('not_found', 404);
   if (campaign.routes.some((r) => r.releasedAt)) throw new PlanningError('routes_released');
-  const depots = campaign.depots.filter((d) => depotIds.includes(d.id) && located(d)) as (typeof campaign.depots[number] & Point)[];
+  const depots = campaign.depots.filter((d) => depotIds.includes(d.id) && located(d)) as ((typeof campaign.depots)[number] & Point)[];
   if (depots.length === 0) throw new PlanningError('no_depot');
 
   const orders = (await confirmedOrders(campaignId)).filter(located) as (ConfirmedOrder & Point)[];
@@ -153,7 +174,10 @@ export async function autoPlan(campaignId: number, count: number, depotIds: numb
   const used = [...new Set(groups)].sort((a, b) => a - b);
   for (const [n, group] of used.entries()) {
     const members = orders.filter((_, i) => groups[i] === group);
-    const centre = { lat: members.reduce((s, o) => s + o.lat, 0) / members.length, lng: members.reduce((s, o) => s + o.lng, 0) / members.length };
+    const centre = {
+      lat: members.reduce((s, o) => s + o.lat, 0) / members.length,
+      lng: members.reduce((s, o) => s + o.lng, 0) / members.length,
+    };
     const depot = depots.reduce((best, d) => (haversine(d, centre) < haversine(best, centre) ? d : best));
     const route = await prisma.route.create({
       data: { campaignId, name: `Route ${n + 1}`, color: ROUTE_COLORS[n % ROUTE_COLORS.length], depotId: depot.id, sortOrder: n },
@@ -190,7 +214,9 @@ export async function setOrderLocation(orderId: number, lat: number, lng: number
 export async function setRouteSequence(routeId: number, orderIds: number[]): Promise<number> {
   const route = await prisma.route.findUnique({ where: { id: routeId } });
   if (!route) throw new PlanningError('not_found', 404);
-  await prisma.$transaction(orderIds.map((id, index) => prisma.order.updateMany({ where: { id, routeId }, data: { routeSeq: index + 1 } })));
+  await prisma.$transaction(
+    orderIds.map((id, index) => prisma.order.updateMany({ where: { id, routeId }, data: { routeSeq: index + 1 } }))
+  );
   return route.campaignId;
 }
 

@@ -58,7 +58,10 @@ export const OrderCreateSchema = OrderChangeSchema.extend({
 });
 export type OrderCreate = z.infer<typeof OrderCreateSchema>;
 
-export const ResendLinkSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email().max(200)), locale: z.enum(LOCALES).default('de') });
+export const ResendLinkSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(200)),
+  locale: z.enum(LOCALES).default('de'),
+});
 
 /** The personal order page (link with token). Names already in the customer's language. */
 export interface PublicOrder {
@@ -162,5 +165,8 @@ export interface ReminderStatus {
   failed: number;
 }
 
-export const TestMailSchema = z.object({ email: z.string().trim().toLowerCase().pipe(z.email().max(200)), locale: z.enum(LOCALES).default('de') });
+export const TestMailSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email().max(200)),
+  locale: z.enum(LOCALES).default('de'),
+});
 export const UnsubscribeSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,64}$/) });

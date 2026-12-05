@@ -116,14 +116,22 @@ export function DeliveryApp({
 
   const stops = route?.stops ?? [];
   const counts = { open: stops.filter((s) => !isDone(s)).length, done: stops.filter(isDone).length, all: stops.length };
-  const visible = useMemo(() => stops.filter((s) => (filter === 'all' ? true : filter === 'done' ? isDone(s) : !isDone(s))), [stops, filter]);
+  const visible = useMemo(
+    () => stops.filter((s) => (filter === 'all' ? true : filter === 'done' ? isDone(s) : !isDone(s))),
+    [stops, filter]
+  );
   const next = stops.find((s) => !isDone(s));
 
   if (!route) return <p className="py-16 text-center text-lg">{t('delivery.invalid')}</p>;
 
   const collected = stops.filter((s) => s.paidVia === 'CASH' || s.paidVia === 'TWINT').reduce((sum, s) => sum + s.openRappen, 0);
   const toCollect = stops.filter((s) => s.paymentStatus === 'OPEN').reduce((sum, s) => sum + s.openRappen, 0);
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === 'de' ? 'de-CH' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
+  const time = (iso: string) =>
+    new Date(iso).toLocaleTimeString(locale === 'de' ? 'de-CH' : 'en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Zurich',
+    });
 
   return (
     <section className="space-y-4 py-4">
@@ -151,7 +159,11 @@ export function DeliveryApp({
       <div
         role="status"
         className={`flex items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm ${
-          !online ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : queue.length ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+          !online
+            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+            : queue.length
+              ? 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200'
+              : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
         }`}
       >
         <span>
@@ -199,7 +211,9 @@ export function DeliveryApp({
       </ol>
       <p className="text-center text-xs text-zinc-500">{t('delivery.install')}</p>
 
-      {twintFor && route.twintPayload && <TwintDialog locale={locale} payload={route.twintPayload} amount={chf(twintFor.openRappen)} onClose={() => setTwintFor(null)} />}
+      {twintFor && route.twintPayload && (
+        <TwintDialog locale={locale} payload={route.twintPayload} amount={chf(twintFor.openRappen)} onClose={() => setTwintFor(null)} />
+      )}
     </section>
   );
 }
@@ -233,7 +247,9 @@ function StopCard({
   const big = 'rounded-xl px-4 py-3 text-base font-semibold';
 
   return (
-    <li className={`space-y-3 rounded-2xl border p-4 ${isNext ? 'border-brand ring-2 ring-brand' : 'border-zinc-200 dark:border-zinc-800'} ${done ? 'opacity-70' : ''}`}>
+    <li
+      className={`space-y-3 rounded-2xl border p-4 ${isNext ? 'border-brand ring-2 ring-brand' : 'border-zinc-200 dark:border-zinc-800'} ${done ? 'opacity-70' : ''}`}
+    >
       {isNext && <p className="text-xs font-bold uppercase tracking-wide text-brand dark:text-sky-300">{t('delivery.next')}</p>}
       <div className="flex gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-bold text-white" style={{ background: color }}>
@@ -253,7 +269,11 @@ function StopCard({
         <p className="text-sm font-semibold text-green-700 dark:text-green-400">
           {stop.paidVia === 'CASH' ? t('delivery.paidCash') : stop.paidVia === 'TWINT' ? t('delivery.paidTwint') : t('delivery.paidBank')}
           {(stop.paidVia === 'CASH' || stop.paidVia === 'TWINT') && (
-            <button type="button" className="ml-3 text-xs font-normal underline" onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'OPEN'))}>
+            <button
+              type="button"
+              className="ml-3 text-xs font-normal underline"
+              onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'OPEN'))}
+            >
               {t('delivery.undo')}
             </button>
           )}
@@ -262,13 +282,23 @@ function StopCard({
         due && (
           <div className="space-y-2 rounded-xl bg-amber-50 p-3 dark:bg-amber-950">
             <p className="text-lg font-bold">
-              {stop.paymentMethod === 'QR_INVOICE' ? `${t('sheet.qrUnpaid')}: ${chf(stop.openRappen)}` : t('sheet.collect', { amount: chf(stop.openRappen) })}
+              {stop.paymentMethod === 'QR_INVOICE'
+                ? `${t('sheet.qrUnpaid')}: ${chf(stop.openRappen)}`
+                : t('sheet.collect', { amount: chf(stop.openRappen) })}
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={`${big} bg-zinc-900 text-white dark:bg-white dark:text-zinc-900`} onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'CASH'))}>
+              <button
+                type="button"
+                className={`${big} bg-zinc-900 text-white dark:bg-white dark:text-zinc-900`}
+                onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'CASH'))}
+              >
                 {t('delivery.cash')}
               </button>
-              <button type="button" className={`${big} bg-zinc-900 text-white dark:bg-white dark:text-zinc-900`} onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'TWINT'))}>
+              <button
+                type="button"
+                className={`${big} bg-zinc-900 text-white dark:bg-white dark:text-zinc-900`}
+                onClick={() => onEvent(newEvent(stop.orderId, 'payment', 'TWINT'))}
+              >
                 {t('delivery.twint')}
               </button>
             </div>
@@ -283,18 +313,32 @@ function StopCard({
 
       {/* Delivery */}
       {done ? (
-        <p className={`flex items-center justify-between text-sm font-semibold ${stop.deliveryStatus === 'DELIVERED' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+        <p
+          className={`flex items-center justify-between text-sm font-semibold ${stop.deliveryStatus === 'DELIVERED' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}
+        >
           {stop.deliveryStatus === 'DELIVERED' ? t('delivery.statusDelivered') : t('delivery.statusNotHome')}
-          <button type="button" className="text-xs font-normal underline" onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'PENDING'))}>
+          <button
+            type="button"
+            className="text-xs font-normal underline"
+            onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'PENDING'))}
+          >
             {t('delivery.undo')}
           </button>
         </p>
       ) : (
         <div className="grid grid-cols-[2fr_1fr] gap-2">
-          <button type="button" className={`${big} bg-green-600 text-white`} onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'DELIVERED'))}>
+          <button
+            type="button"
+            className={`${big} bg-green-600 text-white`}
+            onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'DELIVERED'))}
+          >
             {t('delivery.delivered')}
           </button>
-          <button type="button" className={`${big} border border-zinc-300 dark:border-zinc-700`} onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'NOT_HOME'))}>
+          <button
+            type="button"
+            className={`${big} border border-zinc-300 dark:border-zinc-700`}
+            onClick={() => onEvent(newEvent(stop.orderId, 'delivery', 'NOT_HOME'))}
+          >
             {t('delivery.notHome')}
           </button>
         </div>
@@ -312,11 +356,19 @@ function StopCard({
           </a>
         )}
         {stop.phone && (
-          <a href={`tel:${stop.phone.replace(/[^+\d]/g, '')}`} className="rounded-lg border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+          <a
+            href={`tel:${stop.phone.replace(/[^+\d]/g, '')}`}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+          >
             {t('delivery.call')}
           </a>
         )}
-        <button type="button" onClick={onNote} className="rounded-lg border border-zinc-300 px-3 py-1.5 dark:border-zinc-700" aria-expanded={noteOpen}>
+        <button
+          type="button"
+          onClick={onNote}
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"
+          aria-expanded={noteOpen}
+        >
           {t('delivery.note')}
         </button>
       </div>
