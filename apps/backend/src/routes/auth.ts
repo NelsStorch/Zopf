@@ -11,9 +11,9 @@ const SESSION_REMEMBER = '30d';
 const REMEMBER_SECONDS = 30 * 24 * 60 * 60;
 
 // Five misses from one address lock that address and username for 15 minutes.
-const perAddress = failureCounter(5, 15 * 60 * 1000, 15 * 60 * 1000);
+const perAddress = failureCounter('address', 5, 15 * 60 * 1000, 15 * 60 * 1000);
 // Twenty misses within an hour lock the username everywhere for 15 minutes.
-const perUsername = failureCounter(20, 60 * 60 * 1000, 15 * 60 * 1000);
+const perUsername = failureCounter('username', 20, 60 * 60 * 1000, 15 * 60 * 1000);
 
 const addressKey = (request: FastifyRequest, username: string) => `${request.ip}|${username.toLowerCase()}`;
 
@@ -25,21 +25,21 @@ export async function authRoutes(app: FastifyInstance) {
     const { username, password, remember } = LoginSchema.parse(request.body);
     const key = addressKey(request, username);
     const nameKey = username.toLowerCase();
-    if (Math.max(perAddress.lockedFor(key), perUsername.lockedFor(nameKey)) > 0) {
+    if (Math.max(await perAddress.lockedFor(key), await perUsername.lockedFor(nameKey)) > 0) {
       return reply.status(429).send({ error: 'locked' });
     }
 
     const user = await prisma.user.findFirst({ where: { username: { equals: username, mode: 'insensitive' } } });
     const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !valid || !user.isActive) {
-      perAddress.record(key);
-      perUsername.record(nameKey);
+      await perAddress.record(key);
+      await perUsername.record(nameKey);
       await audit(request, 'login_failed', 'user', user?.id, { username }, null);
       return reply.status(401).send({ error: 'invalid' });
     }
 
-    perAddress.clear(key);
-    perUsername.clear(nameKey);
+    await perAddress.clear(key);
+    await perUsername.clear(nameKey);
     await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     await audit(request, 'login', 'user', user.id, { remember }, user.id);
 

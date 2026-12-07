@@ -152,6 +152,61 @@ export interface BakeryReport {
   routes: { id: number | null; name: string | null; color: string | null; orders: number; pieces: number; lines: BakeryLine[] }[];
 }
 
+/**
+ * Bank file upload (camt.054/053 as XML or ZIP). Base64 in JSON, never raw XML in
+ * the body: the WAF in front blocks tag patterns.
+ */
+export const BankFileSchema = z.object({
+  filename: z.string().trim().max(200),
+  /** At most about 7.5 MB of file. */
+  contentBase64: z.string().max(10_000_000),
+});
+
+export const BankApplySchema = z.object({
+  items: z
+    .array(z.object({ orderId: z.number().int().positive(), bookedAt: z.string().max(20).nullable() }))
+    .min(1)
+    .max(2000),
+});
+
+/** One credit from the bank file and the order it belongs to, if any. */
+export interface BankEntry {
+  key: string;
+  amountRappen: number;
+  currency: string;
+  /** YYYY-MM-DD */
+  bookedAt: string | null;
+  reference: string | null;
+  text: string | null;
+  debtor: string | null;
+  /**
+   * match: open order, amount fits (or more) · amount_differs: open order, less than the total
+   * already_paid: order is paid already · duplicate: second payment for the same order · unknown: no order found
+   */
+  status: 'match' | 'amount_differs' | 'already_paid' | 'duplicate' | 'unknown';
+  order: { id: number; number: string; customerName: string; totalRappen: number } | null;
+}
+
+/** Key figures of one campaign (confirmed orders only), for the closing overview. */
+export interface CampaignStats {
+  id: number;
+  name: string;
+  deliveryDate: string;
+  orders: number;
+  pieces: number;
+  totalRappen: number;
+  donationRappen: number;
+  /** Collected so far, per way of payment. */
+  paidRappen: { BANK: number; CASH: number; TWINT: number };
+  openRappen: number;
+}
+
+/** This campaign next to the one before it (by delivery date), if there is one. */
+export interface CampaignComparison {
+  current: CampaignStats;
+  previous: CampaignStats | null;
+}
+
 /** State of the "remind me next year" mailing for one campaign. */
 export interface ReminderStatus {
   /** Confirmed opt-ins in total. */
@@ -161,8 +216,11 @@ export interface ReminderStatus {
   /** Still to remind for this campaign. */
   pending: number;
   running: boolean;
+  /** Of the latest run. */
   sent: number;
   failed: number;
+  /** Why the latest run stopped early (e.g. "campaign_closed"); null when it went through. */
+  stopReason: string | null;
 }
 
 export const TestMailSchema = z.object({

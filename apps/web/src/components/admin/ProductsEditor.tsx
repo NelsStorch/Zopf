@@ -278,6 +278,7 @@ function SizeRow({
     labelDe: size?.labelDe ?? '',
     labelEn: size?.labelEn ?? '',
     price: size ? formatChf(size.priceRappen) : '',
+    maxQuantity: size?.maxQuantity === null || size?.maxQuantity === undefined ? '' : String(size.maxQuantity),
     isActive: size?.isActive ?? true,
   };
   const [values, setValues] = useState(initial);
@@ -292,9 +293,15 @@ function SizeRow({
       setError(t('error.price'));
       return;
     }
+    const max = values.maxQuantity.trim();
+    const maxQuantity = max === '' ? null : Number(max);
+    if (maxQuantity !== null && (!Number.isInteger(maxQuantity) || maxQuantity < 0)) {
+      setError(t('error.maxQuantity'));
+      return;
+    }
     setError(null);
     setBusy(true);
-    const ok = await onSave({ labelDe: values.labelDe, labelEn: values.labelEn, priceRappen, isActive: values.isActive });
+    const ok = await onSave({ labelDe: values.labelDe, labelEn: values.labelEn, priceRappen, maxQuantity, isActive: values.isActive });
     setBusy(false);
     // Same spelling as the saved value ("12.5" -> "12.50"), so the row no longer counts as changed.
     if (ok && size) setValues({ ...values, labelDe: values.labelDe.trim(), labelEn: values.labelEn.trim(), price: formatChf(priceRappen) });
@@ -332,6 +339,21 @@ function SizeRow({
           className={small}
         />
       </label>
+      <label className="w-28 space-y-1">
+        <span className="text-xs text-zinc-500" title={t('sizes.maxHint')}>
+          {t('sizes.max')}
+        </span>
+        <input
+          inputMode="numeric"
+          placeholder="∞"
+          value={values.maxQuantity}
+          onChange={(e) => setValues({ ...values, maxQuantity: e.target.value })}
+          className={small}
+        />
+      </label>
+      {size && size.maxQuantity !== null && (
+        <span className="pb-2 text-xs text-zinc-500">{t('sizes.ordered', { ordered: size.ordered, max: size.maxQuantity })}</span>
+      )}
       <label className="flex items-center gap-1.5 pb-2 text-sm">
         <input type="checkbox" checked={values.isActive} onChange={(e) => setValues({ ...values, isActive: e.target.checked })} />
         {t('products.active')}

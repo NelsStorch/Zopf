@@ -84,7 +84,19 @@ Die Lieferansicht (`/route/<token>`) registriert einen Service Worker (`apps/web
 
 ## Grenzen
 
-Das Backend läuft als ein Container. Die Sperre nach Fehlanmeldungen liegt im Arbeitsspeicher; ein Neustart hebt sie auf. Für eine Zopfaktion ist ein Container richtig.
+Das Backend verträgt mehrere Instanzen (z. B. zwei Replikas im Cluster):
+
+- **Hintergrundjobs** (Aufräumen unbestätigter Bestellungen stündlich, Aufbewahrung täglich) laufen über eine Lease in `job_leases` auf genau einer Instanz. Der Postausgang beansprucht jede Mail einzeln.
+- **Erinnerungsversand** ist ein Lauf in `reminder_runs`; ihn arbeitet die Instanz mit der Lease `reminder-run` ab. Stirbt sie, übernimmt nach spätestens zwei Minuten eine andere. Jeder Kontakt wird vor dem Versand als erinnert markiert, bekommt also nie zwei Mails (im schlimmsten Fall, Absturz genau dazwischen, keine).
+- **Sperre nach Fehlanmeldungen** liegt in `login_throttles` (Schlüssel gehasht), gilt also für alle Instanzen und übersteht Neustarts.
+- **Rate-Limits der öffentlichen Endpunkte** zählen weiterhin pro Instanz im Arbeitsspeicher; bei zwei Instanzen ist das Limit effektiv doppelt so hoch. Die grobe Begrenzung macht der Reverse Proxy davor.
+
+## Health-Checks
+
+| Pfad | Prüft | Wofür |
+| --- | --- | --- |
+| `/api/live` | Prozess antwortet (ohne Datenbank) | Liveness-Probe: ein kurzer Datenbank-Ausfall startet nicht alle Instanzen neu |
+| `/api/health` | Prozess und Datenbank | Readiness-Probe und Check nach dem Deploy |
 
 ## WAF
 
@@ -96,6 +108,7 @@ Steht eine WAF (z. B. CrowdSec AppSec mit OWASP CRS) vor dem Server, kann sie Fr
 | `GET /api/v1/public/addresses` | `q` | Adresssuche |
 | `POST /api/v1/public/routes/<token>/events` | `events[].value` | Notizen der Lieferteams |
 | `/api/v1/admin/*` | `infoDe`, `infoEn`, `purposeDe`, `purposeEn`, Produktnamen und -beschreibungen | Texte der Aktion (Markdown) |
+| `POST /api/v1/admin/campaigns/<id>/bank-file` | `contentBase64` | Bankdatei (camt.054); als Base64, daher normalerweise ohne Ausnahme |
 
 Für eine CrowdSec-AppSec-Installation mit OWASP CRS reicht pro öffentlichem Pfad eine Regel, die nur diese Felder von den Regelgruppen 932/941/942 ausnimmt (am Pfad festgemacht, nicht an der Domain, so übersteht sie einen Domainwechsel). Alle anderen Felder, z. B. `email`, prüft die WAF weiter.
 

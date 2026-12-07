@@ -1,7 +1,11 @@
+import type { FastifyBaseLogger } from 'fastify';
 import type { DeliveryEvent, DeliveryRoute } from '@zopf/shared';
 import { prisma } from './prisma.js';
 import { config } from './config.js';
-import { formatNumber } from './orders.js';
+import { formatNumber, orderInclude, toSummary } from './orders.js';
+import { sendMail } from './mail.js';
+import { deliveredMail, notHomeMail } from './mail-templates.js';
+import { getSettings } from './settings.js';
 
 type Route = {
   id: number;
@@ -80,8 +84,14 @@ function changeFor(event: DeliveryEvent, order: { paymentStatus: 'OPEN' | 'PAID'
  * stored once (its id is unique); it changes the order only when no later
  * change to the same field of the same order is known already.
  */
-export async function applyDeliveryEvents(routeId: number, events: DeliveryEvent[]): Promise<{ accepted: string[] }> {
+export async function applyDeliveryEvents(
+  routeId: number,
+  events: DeliveryEvent[],
+  log?: FastifyBaseLogger
+): Promise<{ accepted: string[] }> {
   const accepted: string[] = [];
+  // Orders whose delivery status changed in this batch: they may get a mail afterwards.
+  const deliveryChanged = new Set<number>();
   const now = Date.now();
   for (const event of [...events].sort((a, b) => a.clientCreatedAt.localeCompare(b.clientCreatedAt))) {
     const order = await prisma.order.findFirst({ where: { id: event.orderId, routeId, status: 'CONFIRMED' } });
@@ -108,9 +118,45 @@ export async function applyDeliveryEvents(routeId: number, events: DeliveryEvent
         });
         const change = later ? null : changeFor(event, order, at);
         if (change) await tx.order.update({ where: { id: order.id }, data: change });
+        if (change && event.field === 'delivery' && event.value !== order.deliveryStatus) deliveryChanged.add(order.id);
       });
     }
     accepted.push(event.clientEventId);
   }
+  if (deliveryChanged.size > 0 && log) {
+    // In the background: the phone should not wait for the mail server.
+    void notifyCustomers([...deliveryChanged], log).catch((err) => log.warn({ err }, 'Liefermail fehlgeschlagen'));
+  }
   return { accepted };
+}
+
+/**
+ * Mails after a change in the delivery view, as switched on in the settings:
+ * "not at home" (on by default) and "delivered" (off by default). Each kind at
+ * most once per order (order_mail_logs), so going back and forth sends nothing new.
+ */
+export async function notifyCustomers(orderIds: number[], log: FastifyBaseLogger): Promise<number> {
+  const settings = getSettings();
+  if (!settings.notifyNotHome && !settings.notifyDelivered) return 0;
+  const orders = await prisma.order.findMany({
+    where: { id: { in: orderIds }, status: 'CONFIRMED', anonymizedAt: null, deliveryStatus: { in: ['NOT_HOME', 'DELIVERED'] } },
+    include: { ...orderInclude, mailLogs: { where: { kind: { in: ['not_home', 'delivered'] } } } },
+  });
+  let sent = 0;
+  for (const order of orders) {
+    if (!order.email) continue;
+    const kind = order.deliveryStatus === 'NOT_HOME' ? 'not_home' : 'delivered';
+    if (kind === 'not_home' ? !settings.notifyNotHome : !settings.notifyDelivered) continue;
+    if (order.mailLogs.some((m) => m.kind === kind)) continue;
+    const summary = toSummary(order);
+    const open = order.paymentStatus === 'OPEN';
+    const mail =
+      kind === 'not_home'
+        ? notHomeMail(summary, order.deliveryNote, open ? order.totalRappen : 0)
+        : deliveredMail(summary, open && order.paymentMethod === 'QR_INVOICE');
+    await prisma.orderMailLog.create({ data: { orderId: order.id, kind } });
+    await sendMail(mail, log);
+    sent++;
+  }
+  return sent;
 }

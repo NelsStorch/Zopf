@@ -20,6 +20,7 @@ import { adminSettingsRoutes } from './routes/admin-settings.js';
 import { scheduleOutbox } from './lib/mail.js';
 import { scheduleOrderCleanup } from './lib/orders.js';
 import { scheduleRetention } from './lib/retention.js';
+import { scheduleReminderRuns } from './lib/reminders.js';
 import { authRoutes } from './routes/auth.js';
 import { publicRoutes } from './routes/public.js';
 
@@ -61,6 +62,10 @@ async function start() {
   await app.register(jwt, { secret: jwtSecret });
   registerAuth(app);
 
+  // Liveness: the process answers. Without the database, so a short database outage
+  // (failover) does not get every replica restarted.
+  app.get('/api/live', async () => ({ status: 'ok', version: VERSION }));
+  // Readiness and the health check after a deploy: also needs the database.
   app.get('/api/health', async () => {
     await prisma.$queryRaw`SELECT 1`;
     return { status: 'ok', version: VERSION };
@@ -83,6 +88,7 @@ async function start() {
   scheduleOutbox(app.log);
   scheduleOrderCleanup(app.log);
   scheduleRetention(app.log);
+  scheduleReminderRuns(app.log);
 
   const port = Number(process.env.PORT) || 4000;
   await app.listen({ port, host: '0.0.0.0' });

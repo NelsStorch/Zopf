@@ -53,3 +53,12 @@ Thumbs.db
 .vscode/
 *.swp
 .claude/settings.local.json
+
+# Test output (Playwright)
+test-results/
+playwright-report/
+
+# Logos and pictures of a club belong in BRANDING_DIR, not in the public repository
+/*.png
+/*.jpg
+/*.svg

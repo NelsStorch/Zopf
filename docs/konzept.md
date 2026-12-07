@@ -70,9 +70,10 @@ Danach: Mail mit **Bestätigungslink**. Erst der Klick macht die Bestellung gül
 
 - **Preise sind Mindestpreise.** Das Formular ermuntert zu mehr: Schnellwahl «Aufrunden auf …», +5, +10, +20 oder eigener Betrag. Der Zustupf steht als «Spende» in Bestellung, Mail und Rechnung und zählt zum Total.
 
-- **QR-Rechnung**: wie im Cevi-Laden (`pdfkit` + `swissqrbill`, Konto aus `PAYMENT_*`), hängt an der Bestätigungs- und Änderungsmail und lässt sich auf der persönlichen Seite herunterladen. Mitteilung enthält die Bestellnummer (`ZOPF-2027-0142`). Jede Rechnung trägt eine strukturierte Referenz: bei einer normalen IBAN eine Creditor-Referenz nach ISO 11649 aus der Bestellnummer (`RF.. ZOPF20270042`), bei einer QR-IBAN eine QR-Referenz aus der Bestell-ID. Damit lassen sich Zahlungen eindeutig zuordnen, von Hand oder später aus einer Bankdatei (camt.054). Ohne vollständiges Konto in der env gibt es keine QR-Rechnung, die Option wird ausgeblendet.
+- **QR-Rechnung**: wie im Cevi-Laden (`pdfkit` + `swissqrbill`, Konto aus `PAYMENT_*`), hängt an der Bestätigungs- und Änderungsmail und lässt sich auf der persönlichen Seite herunterladen. Mitteilung enthält die Bestellnummer (`ZOPF-2027-0142`). Jede Rechnung trägt eine strukturierte Referenz: bei einer normalen IBAN eine Creditor-Referenz nach ISO 11649 aus der Bestellnummer (`RF.. ZOPF20270042`), bei einer QR-IBAN eine QR-Referenz aus der Bestell-ID. Damit lassen sich Zahlungen eindeutig zuordnen, von Hand oder aus der Bankdatei (camt.054, siehe unten). Ohne vollständiges Konto in der env gibt es keine QR-Rechnung, die Option wird ausgeblendet.
 - **Bar/TWINT bei Übergabe**: In der Lieferansicht steht «Kassieren: CHF 24.00». Statischer TWINT-QR aus `TWINT_QR_PAYLOAD` auf dem Routenblatt und in der App.
-- **Bezahlt markieren**: von Hand im Admin (Liste mit Suche nach Nummer/Name/Betrag, Mehrfachauswahl) oder durch das Lieferteam (bar/TWINT). Kein automatischer Bankabgleich in der ersten Version (später möglich: camt.054).
+- **Bezahlt markieren**: von Hand im Admin (Liste mit Suche nach Nummer/Name/Betrag, Mehrfachauswahl) oder durch das Lieferteam (bar/TWINT).
+- **Bankdatei (camt.054, auch camt.053)**: Im Admin unter «Bestellungen» die Datei aus dem E-Banking hochladen (XML oder ZIP, im Browser als Base64 verpackt, damit die WAF kein rohes XML sieht). Jede Gutschrift wird über die strukturierte Referenz, sonst über die Bestellnummer im Mitteilungstext einer Bestellung zugeordnet und markiert: passt, Betrag zu tief, schon bezahlt, doppelt bezahlt, keine Bestellung gefunden. Passende sind vorgewählt; gebucht wird erst auf Knopfdruck (bezahlt via Bank, mit dem Buchungsdatum).
 - **Zahlungserinnerung**: von Hand auslösbar für ausgewählte Bestellungen; nur offene QR-Rechnungen bekommen eine (mit Rechnung «Zahlungserinnerung», zahlbar in 10 Tagen). Jede wird pro Bestellung protokolliert. Weil der persönliche Link nur gehasht gespeichert ist, enthält die Erinnerung einen neuen Link; der alte gilt dann nicht mehr.
 - **Ab Liefertag**: Offene QR-Rechnungen erscheinen in der Route wie Barzahlende, «offen, bitte kassieren».
 
@@ -142,6 +143,9 @@ Beträge in Rappen (`Int`). Übersicht, die Wahrheit steht in `apps/backend/pris
 | `reminder_contacts` | Opt-in für das Folgejahr: E-Mail, Sprache, bestätigt, Abmelde-Token |
 | `order_mail_logs` | Welche Mail wann an welche Bestellung ging (Bestätigung, Rechnung, Erinnerung) |
 | `outbox_mails` | Postausgang mit Wiederholungen |
+| `reminder_runs` | Versandläufe der Erinnerung (höchstens einer offen pro Aktion), mit Zählern und Abbruchgrund |
+| `job_leases` | Welche Backend-Instanz einen Hintergrundjob gerade ausführt (Lease mit Ablaufzeit) |
+| `login_throttles` | Fehlanmeldungen pro (gehashtem) Schlüssel aus IP und Benutzername, für alle Instanzen gemeinsam |
 | `audit_logs` | Wer hat was gemacht (Admin oder Route) |
 
 ## Konfiguration (Auszug)
@@ -172,4 +176,9 @@ Alle Variablen mit Erklärung: `.env.example`.
 8. **Routenblatt** mit QR-Code zum geheimen Link, Übergabe an das Lieferteam, lesende Routenansicht. ✅
 9. **Lieferansicht** mit Offline-Sync, TWINT-QR auf dem Bildschirm, Fortschritt im Admin. ✅
 10. **Erinnerung im Folgejahr**: Vorschau, Testmail, Versand im Hintergrund, Abmelden, Löschung 90 Tage danach. ✅
-11. Optional: camt.054-Abgleich. OSRM ist schon eingebaut (`OSRM_URL`).
+11. **camt.054-Abgleich** im Admin (Vorschau, dann buchen). ✅ OSRM ist schon eingebaut (`OSRM_URL`).
+12. **Mehrere Backend-Instanzen**: Hintergrundjobs über Leases in der DB (je Job läuft genau eine Instanz), Erinnerungsversand als Lauf in der DB (übersteht Neustarts, nie doppelt), Login-Sperre in der DB, `/api/live` für die Liveness-Probe. ✅
+13. **Höchstmenge pro Grösse** (bestätigte und unbestätigte Bestellungen zählen; Anzeige «Nur noch X» / «Ausverkauft»). ✅
+14. **Mails am Liefertag**: «Nicht angetroffen» (Standard an, mit Notiz des Teams) und Dankesmail «Geliefert» (Standard aus), in den Einstellungen schaltbar, je Bestellung höchstens einmal. ✅
+15. **Abschluss-Übersicht**: Eingang nach Zahlungsart und Vergleich mit der vorherigen Aktion. ✅
+16. **Tests**: Integrationstests gegen PostgreSQL und ein Browsertest (Playwright) für den Hauptablauf, beide in der CI. ✅

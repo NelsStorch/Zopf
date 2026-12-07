@@ -36,6 +36,8 @@ export function SettingsForm({
       primaryColor: settings.primaryColor?.trim() || DEFAULT_BRAND.primary,
       secondaryColor: settings.secondaryColor?.trim() || DEFAULT_BRAND.secondary,
       orderConfirmHours: Number(settings.orderConfirmHours) || 48,
+      notifyNotHome: settings.notifyNotHome ?? true,
+      notifyDelivered: settings.notifyDelivered ?? false,
     };
 
     const res = await api<AdminSettingsResponse>('/api/v1/admin/settings', 'PUT', payload);
@@ -291,10 +293,32 @@ export function SettingsForm({
                   value={settings.orderConfirmHours}
                   onChange={(e) => setSettings({ ...settings, orderConfirmHours: Number(e.target.value) })}
                 />
-                <span className="text-xs text-zinc-500 font-medium whitespace-nowrap">Stunden</span>
+                <span className="text-xs text-zinc-500 font-medium whitespace-nowrap">{t('settings.hours')}</span>
               </div>
             </Field>
           </div>
+
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">{t('settings.deliveryMails')}</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={settings.notifyNotHome ?? true}
+                onChange={(e) => setSettings({ ...settings, notifyNotHome: e.target.checked })}
+              />
+              <span>{t('settings.notifyNotHome')}</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={settings.notifyDelivered ?? false}
+                onChange={(e) => setSettings({ ...settings, notifyDelivered: e.target.checked })}
+              />
+              <span>{t('settings.notifyDelivered')}</span>
+            </label>
+          </fieldset>
         </div>
 
         {/* Section 5: Readonly Payment Info (Server .env security) */}

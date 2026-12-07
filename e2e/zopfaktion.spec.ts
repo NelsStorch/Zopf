@@ -1,0 +1,105 @@
+import { expect, test } from '@playwright/test';
+import { hashToken, newToken, prisma, releaseRouteToken } from './db';
+import { E2E } from './env';
+
+/**
+ * The whole flow once, as people use it: order on the public page, confirm by
+ * link, book the payment from a bank file in the admin, deliver with the route
+ * link. Runs in order; each step builds on the one before.
+ */
+test.describe.configure({ mode: 'serial' });
+
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+test('order: pick, address from the directory, contact, QR invoice', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Butterzopf').first()).toBeVisible();
+
+  await page.goto('/bestellen');
+  await page.getByRole('button', { name: 'Mehr: Butterzopf 500 g' }).click();
+  await page.getByRole('button', { name: 'Mehr: Butterzopf 500 g' }).click();
+  // Only one piece of 1 kg is left: the second click is blocked.
+  const more1kg = page.getByRole('button', { name: 'Mehr: Butterzopf 1 kg' });
+  await more1kg.click();
+  await expect(more1kg).toBeDisabled();
+  await expect(page.getByText('Nur noch 1 verfügbar').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Weniger: Butterzopf 1 kg' }).click();
+
+  await page.getByRole('button', { name: 'Nur Zöpfe bestellen' }).click();
+
+  await page.getByRole('combobox').fill('Testgasse 2');
+  await page.getByRole('option', { name: /Testgasse 2/ }).click();
+
+  await page.locator('#field-customerName').fill('Erika Muster');
+  await page.locator('#field-email').fill('erika@example.ch');
+  await page.getByRole('checkbox', { name: /mindestens 16 Jahre/ }).check();
+  await page.locator('form button[type="submit"]:visible').first().click();
+
+  await expect(page.getByText('Fast geschafft!')).toBeVisible();
+  const order = await prisma.order.findFirstOrThrow({ where: { email: 'erika@example.ch' } });
+  expect(order.status).toBe('PENDING_CONFIRMATION');
+  expect(order.totalRappen).toBe(1600);
+  expect(order.paymentMethod).toBe('QR_INVOICE');
+});
+
+test('confirm: the link from the mail gives the order its number', async ({ page }) => {
+  const order = await prisma.order.findFirstOrThrow({ where: { email: 'erika@example.ch' } });
+  // The real link is only in the mail: give the order one we know.
+  const link = newToken();
+  await prisma.order.update({ where: { id: order.id }, data: { confirmTokenHash: link.hash } });
+
+  await page.goto(`/bestellung/bestaetigen/${link.token}`);
+  const button = page.getByRole('button', { name: /bestätigen/i });
+  if (await button.isVisible().catch(() => false)) await button.click();
+  await expect(page.getByText('E2E-0001').first()).toBeVisible();
+  expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('CONFIRMED');
+});
+
+test('admin: bank file books the payment', async ({ page }) => {
+  await page.goto('/admin/login');
+  await page.locator('input[name="username"]').fill(E2E.admin.username);
+  await page.locator('input[name="password"]').fill(E2E.admin.password);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/admin(?!\/login)/);
+
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { slug: 'e2e-aktion' } });
+  await page.goto(`/admin/aktionen/${campaign.id}/bestellungen`);
+  await expect(page.getByText('Erika Muster').first()).toBeVisible();
+  await expect(page.getByText('Eingang nach Zahlungsart')).toBeVisible();
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.08"><BkToCstmrDbtCdtNtfctn><GrpHdr><MsgId>e2e</MsgId></GrpHdr>
+<Ntfctn><Id>n1</Id><Ntry><Amt Ccy="CHF">16.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-11-30</Dt></BookgDt>
+<NtryDtls><TxDtls><Refs><AcctSvcrRef>E2E-TX-1</AcctSvcrRef></Refs><Amt Ccy="CHF">16.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+<RltdPties><Dbtr><Pty><Nm>Erika Muster</Nm></Pty></Dbtr></RltdPties>
+<RmtInf><Ustrd>Zopfaktion E2E-0001</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Ntfctn></BkToCstmrDbtCdtNtfctn></Document>`;
+  await page.locator('input[type="file"]').setInputFiles({ name: 'camt054.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await expect(page.getByText('passt', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '1 Zahlungen verbuchen' }).click();
+  await expect(page.getByText('1 Bestellungen als bezahlt (Bank) markiert.')).toBeVisible();
+
+  const order = await prisma.order.findFirstOrThrow({ where: { email: 'erika@example.ch' } });
+  expect(order).toMatchObject({ paymentStatus: 'PAID', paidVia: 'BANK' });
+});
+
+test('delivery: the route link shows the stop, "nobody home" mails the customer once', async ({ page }) => {
+  const order = await prisma.order.findFirstOrThrow({ where: { email: 'erika@example.ch' } });
+  const releasedAt = new Date();
+  const route = await prisma.route.create({ data: { campaignId: order.campaignId, name: 'Route Nord', color: '#003d8f' } });
+  const token = releaseRouteToken(route.id, releasedAt);
+  await prisma.route.update({ where: { id: route.id }, data: { releasedAt, accessTokenHash: hashToken(token) } });
+  await prisma.order.update({ where: { id: order.id }, data: { routeId: route.id, routeSeq: 1 } });
+
+  await page.goto(`/route/${token}`);
+  await expect(page.getByText('Erika Muster').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Niemand da' }).click();
+
+  await expect
+    .poll(async () => (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).deliveryStatus, { timeout: 20_000 })
+    .toBe('NOT_HOME');
+  await expect
+    .poll(async () => prisma.orderMailLog.count({ where: { orderId: order.id, kind: 'not_home' } }), { timeout: 20_000 })
+    .toBe(1);
+});

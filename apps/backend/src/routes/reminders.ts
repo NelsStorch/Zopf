@@ -52,7 +52,7 @@ export async function adminReminderRoutes(app: FastifyInstance) {
   app.post('/campaigns/:id/reminders/send', { schema: { params: IdParams } }, async (request, reply) => {
     const { id } = IdParams.parse(request.params);
     return handle(reply, async () => {
-      const count = await startReminderRun(id, request.log);
+      const count = await startReminderRun(id, request.auth.id, request.log);
       await audit(request, 'reminders_sent', 'campaign', id, { count }, request.auth.id);
       return reminderStatus(id);
     });

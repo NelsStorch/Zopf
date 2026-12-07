@@ -22,8 +22,12 @@ function getFallbackSettings(): OrganizationSettings {
     primaryColor: normalizeHex(p) || DEFAULT_BRAND.primary,
     secondaryColor: normalizeHex(s) || DEFAULT_BRAND.secondary,
     orderConfirmHours: Number(process.env.ORDER_CONFIRM_HOURS) || 48,
+    notifyNotHome: true,
+    notifyDelivered: false,
   };
 }
+
+const flag = (value: string | undefined, fallback: boolean) => (value === 'true' ? true : value === 'false' ? false : fallback);
 
 export function getSettings(): OrganizationSettings {
   if (cachedSettings) return cachedSettings;
@@ -72,6 +76,8 @@ export async function initSettings(log: FastifyBaseLogger): Promise<void> {
         ['primaryColor', fallback.primaryColor || ''],
         ['secondaryColor', fallback.secondaryColor || ''],
         ['orderConfirmHours', String(fallback.orderConfirmHours)],
+        ['notifyNotHome', String(fallback.notifyNotHome)],
+        ['notifyDelivered', String(fallback.notifyDelivered)],
       ];
 
       for (const [k, v] of entries) {
@@ -115,6 +121,8 @@ export async function initSettings(log: FastifyBaseLogger): Promise<void> {
         primaryColor: normalizeHex(map.get('primaryColor')) || fallback.primaryColor,
         secondaryColor: normalizeHex(map.get('secondaryColor')) || fallback.secondaryColor,
         orderConfirmHours: Number(map.get('orderConfirmHours')) || fallback.orderConfirmHours,
+        notifyNotHome: flag(map.get('notifyNotHome'), fallback.notifyNotHome),
+        notifyDelivered: flag(map.get('notifyDelivered'), fallback.notifyDelivered),
       };
       log.info({ orgName: cachedSettings.orgName, appName: cachedSettings.appName }, 'loaded app settings from database');
     }
@@ -137,6 +145,8 @@ export async function saveSettings(input: OrganizationSettings): Promise<Organiz
     ['primaryColor', normalizeHex(input.primaryColor) || ''],
     ['secondaryColor', normalizeHex(input.secondaryColor) || ''],
     ['orderConfirmHours', String(input.orderConfirmHours)],
+    ['notifyNotHome', String(input.notifyNotHome)],
+    ['notifyDelivered', String(input.notifyDelivered)],
   ];
 
   for (const [k, v] of entries) {
@@ -159,6 +169,8 @@ export async function saveSettings(input: OrganizationSettings): Promise<Organiz
     primaryColor: normalizeHex(input.primaryColor) || DEFAULT_BRAND.primary,
     secondaryColor: normalizeHex(input.secondaryColor) || DEFAULT_BRAND.secondary,
     orderConfirmHours: input.orderConfirmHours,
+    notifyNotHome: input.notifyNotHome,
+    notifyDelivered: input.notifyDelivered,
   };
 
   return cachedSettings;

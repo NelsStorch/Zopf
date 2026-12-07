@@ -93,6 +93,8 @@ model ProductSize {
   labelDe     String
   labelEn     String?
   priceRappen Int
+  // At most this many pieces over all orders (confirmed and awaiting confirmation); null = no limit.
+  maxQuantity Int?
   sortOrder   Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -363,6 +365,25 @@ model OrderMailLog {
   @@map("order_mail_logs")
 }
 
+// One "send the reminder" run of a campaign. At most one unfinished run per campaign
+// (partial unique index in the migration). Whichever backend replica holds the job
+// lease "reminder-run" works through it, so a restart or a second replica neither
+// stops nor doubles the mailing (lib/reminders.ts).
+model ReminderRun {
+  id         Int       @id @default(autoincrement())
+  campaignId Int
+  userId     Int?
+  sent       Int       @default(0)
+  failed     Int       @default(0)
+  // Why the run stopped early, e.g. "campaign_closed"; null when it went through.
+  stopReason String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([campaignId])
+  @@map("reminder_runs")
+}
+
 // Mails the server did not accept are kept here and retried (as in the Cevi shop).
 model OutboxMail {
   id          Int      @id @default(autoincrement())
@@ -394,6 +415,28 @@ model AuditLog {
 
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------- jobs and locks
+
+// Lease of a background job: only the replica holding it runs the job (lib/jobs.ts).
+model JobLease {
+  name        String   @id
+  holder      String
+  lockedUntil DateTime
+
+  @@map("job_leases")
+}
+
+// Failed admin logins, shared by all replicas (lib/login-guard.ts). The key is a
+// hash of IP and username, so no IP address is stored in plain text.
+model LoginThrottle {
+  key         String    @id
+  count       Int       @default(0)
+  firstAt     DateTime  @default(now())
+  lockedUntil DateTime?
+
+  @@map("login_throttles")
 }
 
 // ---------------------------------------------------------------- settings

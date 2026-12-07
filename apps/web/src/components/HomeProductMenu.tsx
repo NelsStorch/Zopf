@@ -15,7 +15,12 @@ export function HomeProductMenu({ products, locale, open, causeTitle }: HomeProd
   const t = translator(locale);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
 
-  const setQty = (sizeId: number, next: number) => setQuantities((prev) => ({ ...prev, [sizeId]: Math.max(0, Math.min(99, next)) }));
+  const limits = useMemo(
+    () => new Map(products.flatMap((p) => p.sizes.map((s) => [s.id, s.remaining === null ? 99 : Math.min(99, s.remaining)] as const))),
+    [products]
+  );
+  const setQty = (sizeId: number, next: number) =>
+    setQuantities((prev) => ({ ...prev, [sizeId]: Math.max(0, Math.min(limits.get(sizeId) ?? 99, next)) }));
 
   const { pieces, totalRappen, checkoutHref } = useMemo(() => {
     let count = 0;
@@ -56,6 +61,7 @@ export function HomeProductMenu({ products, locale, open, causeTitle }: HomeProd
               <div className="divide-y divide-stone-100">
                 {product.sizes.map((size, index) => {
                   const q = quantities[size.id] ?? 0;
+                  const max = limits.get(size.id) ?? 99;
                   const isPopular = index === popularIndex;
 
                   return (
@@ -81,6 +87,14 @@ export function HomeProductMenu({ products, locale, open, causeTitle }: HomeProd
                             <span className="font-bold tabular-nums text-brand">= CHF {formatChf(size.priceRappen * q, locale)}</span>
                           )}
                         </div>
+                        {max === 0 ? (
+                          <span className="mt-1 block text-xs font-bold text-red-700">{t('order.soldOut')}</span>
+                        ) : (
+                          size.remaining !== null &&
+                          max <= 20 && (
+                            <span className="mt-1 block text-xs font-semibold text-amber-700">{t('order.remaining', { count: max })}</span>
+                          )
+                        )}
                       </div>
 
                       {open ? (
@@ -99,8 +113,9 @@ export function HomeProductMenu({ products, locale, open, causeTitle }: HomeProd
                               <button
                                 type="button"
                                 aria-label={`${t('order.more')}: ${product.name} ${size.label}`}
+                                disabled={q >= max}
                                 onClick={() => setQty(size.id, q + 1)}
-                                className="touch-manipulation flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-base font-bold text-on-brand shadow-2xs transition-all duration-200 hover:brightness-110 active:scale-95"
+                                className="touch-manipulation flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-base font-bold text-on-brand shadow-2xs transition-all duration-200 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
                               >
                                 +
                               </button>
@@ -108,6 +123,7 @@ export function HomeProductMenu({ products, locale, open, causeTitle }: HomeProd
                           ) : (
                             <button
                               type="button"
+                              disabled={max === 0}
                               onClick={() => setQty(size.id, 1)}
                               className="touch-manipulation inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-800 transition-all duration-200 hover:border-brand hover:bg-brand hover:text-on-brand active:scale-[0.98]"
                             >

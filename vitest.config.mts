@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['apps/backend/src/**/*.test.ts', 'packages/shared/src/**/*.test.ts'],
+    // Those need a database: npm run test:integration (vitest.integration.mts).
+    exclude: ['**/node_modules/**', '**/*.int.test.ts'],
     environment: 'node',
     env: {
       DATABASE_URL: 'postgresql://test:test@localhost:5432/test',

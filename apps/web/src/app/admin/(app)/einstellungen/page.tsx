@@ -31,6 +31,8 @@ export default async function AdminSettingsPage() {
           primaryColor: '#003d8f',
           secondaryColor: '#e20031',
           orderConfirmHours: 48,
+          notifyNotHome: true,
+          notifyDelivered: false,
         }
       }
       paymentInfo={

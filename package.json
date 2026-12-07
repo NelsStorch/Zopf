@@ -21,10 +21,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome lint .",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "test:integration": "vitest run --config vitest.integration.mts",
+    "test:db": "docker run -d --rm --name zopf-test-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=zopf -e POSTGRES_PASSWORD=zopf -e POSTGRES_DB=zopf_test postgres:17-alpine",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
+    "@playwright/test": "1.65",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   },

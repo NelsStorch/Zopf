@@ -195,6 +195,7 @@ export async function adminCampaignRoutes(app: FastifyInstance) {
                 labelDe: s.labelDe,
                 labelEn: s.labelEn,
                 priceRappen: s.priceRappen,
+                maxQuantity: s.maxQuantity,
                 sortOrder: s.sortOrder,
                 isActive: s.isActive,
               })),

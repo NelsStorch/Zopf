@@ -1,6 +1,8 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
+  BankApplySchema,
+  BankFileSchema,
   BulkPaidSchema,
   LOCALE_COOKIE,
   OrderIdsSchema,
@@ -13,11 +15,12 @@ import { prisma } from '../lib/prisma.js';
 import { audit } from '../lib/audit.js';
 import { sendMail } from '../lib/mail.js';
 import { cancelledMail, paymentReminderMail } from '../lib/mail-templates.js';
-import { bakeryPdf, bakeryReport, ordersCsv } from '../lib/reports.js';
+import { bakeryPdf, bakeryReport, campaignComparison, ordersCsv } from '../lib/reports.js';
 import { formatNumber, invoiceAttachment, invoiceData, manageUrl, orderInclude, toSummary } from '../lib/orders.js';
 import { invoiceFilename, renderInvoice } from '../lib/invoice.js';
 import { newToken } from '../lib/tokens.js';
 import { pdfDisposition } from '../lib/pdf-response.js';
+import { applyBankPayments, camtDocuments, matchBankEntries, parseCamt } from '../lib/camt.js';
 
 const IdParams = z.object({ id: z.coerce.number().int().positive() });
 const notFound = (reply: FastifyReply) => reply.status(404).send({ error: 'not_found' });
@@ -122,6 +125,36 @@ export async function adminOrderRoutes(app: FastifyInstance) {
   });
 
   /**
+   * Bank file (camt.054/053, XML or ZIP) in, list of credits with their orders out.
+   * Changes nothing yet: the admin picks what to book in the next step.
+   */
+  app.post(
+    '/campaigns/:id/bank-file',
+    { schema: { params: IdParams, body: BankFileSchema }, bodyLimit: 12 * 1024 * 1024 },
+    async (request, reply) => {
+      const { id } = IdParams.parse(request.params);
+      const { contentBase64 } = BankFileSchema.parse(request.body);
+      let credits: ReturnType<typeof parseCamt>;
+      try {
+        const docs = await camtDocuments(Buffer.from(contentBase64, 'base64'));
+        credits = docs.flatMap((doc) => parseCamt(doc));
+      } catch {
+        return reply.status(400).send({ error: 'bank_file_invalid' });
+      }
+      return { entries: await matchBankEntries(id, credits) };
+    }
+  );
+
+  /** Books the payments the admin picked from the bank file: paid by bank, on the booking day. */
+  app.post('/campaigns/:id/bank-payments', { schema: { params: IdParams, body: BankApplySchema } }, async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { items } = BankApplySchema.parse(request.body);
+    const updated = await applyBankPayments(id, items);
+    await audit(request, 'bank_payments_booked', 'campaign', id, { requested: items.length, updated }, request.auth.id);
+    return { updated, rows: await rows({ id: { in: items.map((i) => i.orderId) } }) };
+  });
+
+  /**
    * Payment reminders for open QR invoices, with the invoice attached again. Each
    * mail carries a fresh personal link (the old one stops working), because the
    * plain link is not stored. Orders that are paid, paid on delivery or not
@@ -153,6 +186,13 @@ export async function adminOrderRoutes(app: FastifyInstance) {
     const report = await bakeryReport(IdParams.parse(request.params).id);
     if (!report) return notFound(reply);
     return report;
+  });
+
+  /** Closing figures of the campaign next to the previous one. */
+  app.get('/campaigns/:id/comparison', { schema: { params: IdParams } }, async (request, reply) => {
+    const comparison = await campaignComparison(IdParams.parse(request.params).id);
+    if (!comparison) return notFound(reply);
+    return comparison;
   });
 
   app.get('/campaigns/:id/bakery.pdf', { schema: { params: IdParams } }, async (request, reply) => {

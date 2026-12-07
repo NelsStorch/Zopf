@@ -1,5 +1,14 @@
 import PDFDocument from 'pdfkit';
-import { formatDate, orderNumber, translator, type BakeryLine, type BakeryReport, type Locale } from '@zopf/shared';
+import {
+  formatDate,
+  orderNumber,
+  translator,
+  type BakeryLine,
+  type BakeryReport,
+  type CampaignComparison,
+  type CampaignStats,
+  type Locale,
+} from '@zopf/shared';
 import { prisma } from './prisma.js';
 import { config } from './config.js';
 
@@ -74,6 +83,42 @@ export async function bakeryReport(campaignId: number): Promise<BakeryReport | n
     totals: sumLines(allItems, sizeOrder),
     routes,
   };
+}
+
+/** Key figures of one campaign from its confirmed orders. */
+export async function campaignStats(campaign: { id: number; name: string; deliveryDate: Date }): Promise<CampaignStats> {
+  const orders = await prisma.order.findMany({
+    where: { campaignId: campaign.id, status: 'CONFIRMED' },
+    select: { totalRappen: true, donationRappen: true, paymentStatus: true, paidVia: true, items: { select: { quantity: true } } },
+  });
+  const paidRappen = { BANK: 0, CASH: 0, TWINT: 0 };
+  let openRappen = 0;
+  for (const o of orders) {
+    if (o.paymentStatus === 'PAID' && o.paidVia) paidRappen[o.paidVia] += o.totalRappen;
+    else openRappen += o.totalRappen;
+  }
+  return {
+    id: campaign.id,
+    name: campaign.name,
+    deliveryDate: campaign.deliveryDate.toISOString().slice(0, 10),
+    orders: orders.length,
+    pieces: orders.reduce((s, o) => s + o.items.reduce((t, i) => t + i.quantity, 0), 0),
+    totalRappen: orders.reduce((s, o) => s + o.totalRappen, 0),
+    donationRappen: orders.reduce((s, o) => s + o.donationRappen, 0),
+    paidRappen,
+    openRappen,
+  };
+}
+
+/** This campaign and the one delivered before it, for "how did we do compared to last time". */
+export async function campaignComparison(campaignId: number): Promise<CampaignComparison | null> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!campaign) return null;
+  const previous = await prisma.campaign.findFirst({
+    where: { deliveryDate: { lt: campaign.deliveryDate }, id: { not: campaign.id } },
+    orderBy: { deliveryDate: 'desc' },
+  });
+  return { current: await campaignStats(campaign), previous: previous ? await campaignStats(previous) : null };
 }
 
 /** Printable bakery list (A4): totals in large type, then one block per route. */

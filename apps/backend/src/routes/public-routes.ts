@@ -28,7 +28,7 @@ export async function publicRouteRoutes(app: FastifyInstance) {
     const route = await routeByToken(TokenParams.parse(request.params).token);
     if (!route) return reply.status(404).send({ error: 'not_found' });
     const { events } = DeliveryEventsSchema.parse(request.body);
-    const { accepted } = await applyDeliveryEvents(route.id, events);
+    const { accepted } = await applyDeliveryEvents(route.id, events, request.log);
     reply.header('Cache-Control', 'no-store');
     return { accepted, route: await deliveryRoute(route) };
   });

@@ -4,6 +4,7 @@ import { orderNumber, type Locale, type OrderAddress, type OrderChange, type Ord
 import { prisma } from './prisma.js';
 import { config } from './config.js';
 import { hashToken, newToken } from './tokens.js';
+import { scheduleExclusive } from './jobs.js';
 import { geocodeAddress } from './geocode.js';
 import { sendMail } from './mail.js';
 import { cancelledMail, confirmedMail, confirmRequestMail, linkMail, type InvoiceAttachment, type OrderSummary } from './mail-templates.js';
@@ -37,6 +38,54 @@ async function openCampaign() {
   if (!campaign) throw new OrderError('campaign_closed', 409);
   if (campaign.orderDeadline <= new Date()) throw new OrderError('deadline_passed', 409);
   return campaign;
+}
+
+/**
+ * Pieces per size that count against a size's limit: confirmed orders and those
+ * awaiting confirmation (they hold their pieces until they expire).
+ */
+export async function orderedPerSize(
+  campaignId: number,
+  db: Prisma.TransactionClient = prisma,
+  exceptOrderId?: number
+): Promise<Map<number, number>> {
+  const rows = await db.orderItem.groupBy({
+    by: ['productSizeId'],
+    where: {
+      productSizeId: { not: null },
+      order: {
+        campaignId,
+        status: { in: ['CONFIRMED', 'PENDING_CONFIRMATION'] },
+        ...(exceptOrderId ? { id: { not: exceptOrderId } } : {}),
+      },
+    },
+    _sum: { quantity: true },
+  });
+  return new Map(rows.map((r) => [r.productSizeId!, r._sum.quantity ?? 0]));
+}
+
+/**
+ * Checks the limits inside the transaction that stores the order. The campaign
+ * row is locked first, so two orders for the last pieces cannot both get through.
+ */
+async function checkCapacity(
+  tx: Prisma.TransactionClient,
+  campaignId: number,
+  lines: { productSizeId: number; quantity: number }[],
+  exceptOrderId?: number
+) {
+  await tx.$queryRaw`SELECT id FROM campaigns WHERE id = ${campaignId} FOR UPDATE`;
+  const limits = await tx.productSize.findMany({
+    where: { id: { in: lines.map((l) => l.productSizeId) }, maxQuantity: { not: null } },
+    select: { id: true, maxQuantity: true },
+  });
+  if (limits.length === 0) return;
+  const ordered = await orderedPerSize(campaignId, tx, exceptOrderId);
+  for (const limit of limits) {
+    const wanted = lines.find((l) => l.productSizeId === limit.id)?.quantity ?? 0;
+    const remaining = Math.max(0, limit.maxQuantity! - (ordered.get(limit.id) ?? 0));
+    if (wanted > remaining) throw new OrderError('sold_out', 409);
+  }
 }
 
 /** Order lines with names and prices from the database; the same size twice becomes one line. */
@@ -194,24 +243,27 @@ export async function createOrder(input: OrderCreate, log: FastifyBaseLogger): P
   const address = await resolveAddress(campaign.zipCodes, input.address);
   const confirm = newToken();
 
-  const order = await prisma.order.create({
-    data: {
-      campaignId: campaign.id,
-      locale: input.locale,
-      confirmTokenHash: confirm.hash,
-      confirmExpiresAt: new Date(Date.now() + config.orderConfirmHours * 3_600_000),
-      customerName: input.customerName,
-      email: input.email,
-      phone: input.phone,
-      notes: input.notes,
-      ...address,
-      paymentMethod: input.paymentMethod,
-      donationRappen: input.donationRappen,
-      totalRappen: itemsRappen + input.donationRappen,
-      reminderOptIn: input.reminderOptIn,
-      items: { create: lines },
-    },
-    include: orderInclude,
+  const order = await prisma.$transaction(async (tx) => {
+    await checkCapacity(tx, campaign.id, lines);
+    return tx.order.create({
+      data: {
+        campaignId: campaign.id,
+        locale: input.locale,
+        confirmTokenHash: confirm.hash,
+        confirmExpiresAt: new Date(Date.now() + config.orderConfirmHours * 3_600_000),
+        customerName: input.customerName,
+        email: input.email,
+        phone: input.phone,
+        notes: input.notes,
+        ...address,
+        paymentMethod: input.paymentMethod,
+        donationRappen: input.donationRappen,
+        totalRappen: itemsRappen + input.donationRappen,
+        reminderOptIn: input.reminderOptIn,
+        items: { create: lines },
+      },
+      include: orderInclude,
+    });
   });
   if (address.addressManual) geocodeLater(order.id, address, log);
   await sendMail(confirmRequestMail(toSummary(order), confirmUrl(confirm.token)), log);
@@ -343,6 +395,7 @@ export async function changeOrder(token: string, input: OrderChange, log: Fastif
   const address = sameAddress ? null : await resolveAddress(order.campaign.zipCodes, input.address);
 
   const updated = await prisma.$transaction(async (tx) => {
+    await checkCapacity(tx, order.campaignId, lines, order.id);
     await tx.orderItem.deleteMany({ where: { orderId: order.id } });
     return tx.order.update({
       where: { id: order.id },
@@ -410,11 +463,15 @@ export async function deleteExpiredOrders(): Promise<number> {
   return count;
 }
 
+/** About hourly on one replica. */
 export function scheduleOrderCleanup(log: FastifyBaseLogger) {
-  const run = () =>
-    deleteExpiredOrders()
-      .then((n) => n > 0 && log.info({ count: n }, 'Unbestätigte Bestellungen gelöscht'))
-      .catch((err) => log.error({ err }, 'Aufräumen fehlgeschlagen'));
-  setTimeout(run, 60_000).unref();
-  setInterval(run, 3_600_000).unref();
+  scheduleExclusive(
+    'order-cleanup',
+    { tickMs: 5 * 60_000, leaseMs: 55 * 60_000 },
+    async () => {
+      const n = await deleteExpiredOrders();
+      if (n > 0) log.info({ count: n }, 'Unbestätigte Bestellungen gelöscht');
+    },
+    log
+  );
 }

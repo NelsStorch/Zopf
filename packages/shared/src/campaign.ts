@@ -47,6 +47,14 @@ export const SizeInputSchema = z.object({
   labelEn: optionalText(60),
   /** Rappen; at most CHF 1000 per piece. */
   priceRappen: z.number().int().min(0).max(100_000),
+  /** Pieces available over all orders; null = no limit. */
+  maxQuantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(100_000)
+    .nullish()
+    .transform((v) => v ?? null),
   isActive: z.boolean().default(true),
 });
 export type SizeInput = z.infer<typeof SizeInputSchema>;
@@ -58,6 +66,9 @@ export interface AdminSize {
   labelDe: string;
   labelEn: string | null;
   priceRappen: number;
+  maxQuantity: number | null;
+  /** Pieces in confirmed orders and orders awaiting confirmation. */
+  ordered: number;
   sortOrder: number;
   isActive: boolean;
   /** Ordered at least once: can be switched off, not deleted. */
@@ -103,7 +114,8 @@ export interface PublicProduct {
   id: number;
   name: string;
   description: string | null;
-  sizes: { id: number; label: string; priceRappen: number }[];
+  /** remaining: pieces still available, null = no limit. */
+  sizes: { id: number; label: string; priceRappen: number; remaining: number | null }[];
 }
 
 /** Start point of the routes (bakery, meeting point). */

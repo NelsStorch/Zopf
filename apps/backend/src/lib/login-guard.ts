@@ -1,46 +1,51 @@
+import { createHash } from 'crypto';
+import { Prisma } from '@prisma/client';
+import { prisma } from './prisma.js';
+
 /**
  * Counts failed logins under a key and locks the key once there are too many
- * within the window. In memory: enough for a single backend container
- * (a restart lifts running locks, see docs/betrieb.md).
+ * within the window. In the database (login_throttles), so the count holds over
+ * all backend replicas and survives a restart. The key is stored as a hash
+ * together with the counter's name: no IP address in plain text.
+ *
+ * Timestamps are UTC without time zone (Prisma default), hence timezone('UTC', now()).
  */
-export function failureCounter(max: number, windowMs: number, lockMs: number, now: () => number = Date.now) {
-  const entries = new Map<string, { count: number; firstAt: number; lockedUntil?: number }>();
-
-  const sweep = setInterval(
-    () => {
-      const t = now();
-      for (const [key, entry] of entries) {
-        if (entry.lockedUntil ? entry.lockedUntil < t : t - entry.firstAt > windowMs) entries.delete(key);
-      }
-    },
-    5 * 60 * 1000
-  );
-  sweep.unref();
+export function failureCounter(name: string, max: number, windowMs: number, lockMs: number) {
+  const keyOf = (key: string) => createHash('sha256').update(`${name}|${key}`).digest('hex');
 
   return {
     /** Milliseconds until the key is free again, 0 when it is not locked. */
-    lockedFor(key: string): number {
-      const entry = entries.get(key);
-      if (!entry?.lockedUntil) return 0;
-      const rest = entry.lockedUntil - now();
-      if (rest <= 0) {
-        entries.delete(key);
-        return 0;
-      }
-      return rest;
+    async lockedFor(key: string): Promise<number> {
+      const rows = await prisma.$queryRaw<{ rest: number | null }[]>`
+        SELECT EXTRACT(EPOCH FROM ("lockedUntil" - timezone('UTC', now()))) * 1000 AS rest
+        FROM login_throttles WHERE key = ${keyOf(key)}`;
+      const rest = Number(rows[0]?.rest ?? 0);
+      return rest > 0 ? Math.ceil(rest) : 0;
     },
-    record(key: string) {
-      const t = now();
-      const entry = entries.get(key);
-      if (!entry || t - entry.firstAt > windowMs) {
-        entries.set(key, { count: 1, firstAt: t });
-        return;
-      }
-      entry.count++;
-      if (entry.count >= max) entry.lockedUntil = t + lockMs;
+
+    /** One more failure; starts a new window when the old one has run out. */
+    async record(key: string): Promise<void> {
+      const now = Prisma.sql`timezone('UTC', now())`;
+      const lockUntil = Prisma.sql`${now} + ${lockMs} * interval '1 millisecond'`;
+      // The window or an earlier lock has run out: count anew from this failure.
+      const expired = Prisma.sql`(login_throttles."firstAt" < ${now} - ${windowMs} * interval '1 millisecond'
+        OR login_throttles."lockedUntil" < ${now})`;
+      const next = Prisma.sql`(CASE WHEN ${expired} THEN 1 ELSE login_throttles.count + 1 END)`;
+      await prisma.$executeRaw`
+        INSERT INTO login_throttles (key, count, "firstAt", "lockedUntil")
+        VALUES (${keyOf(key)}, 1, ${now}, CASE WHEN 1 >= ${max} THEN ${lockUntil} END)
+        ON CONFLICT (key) DO UPDATE SET
+          count = ${next},
+          "firstAt" = CASE WHEN ${expired} THEN ${now} ELSE login_throttles."firstAt" END,
+          "lockedUntil" = CASE
+            WHEN ${next} >= ${max} THEN ${lockUntil}
+            WHEN ${expired} THEN NULL
+            ELSE login_throttles."lockedUntil" END`;
     },
-    clear(key: string) {
-      entries.delete(key);
+
+    /** A successful login forgets the failures. */
+    async clear(key: string): Promise<void> {
+      await prisma.loginThrottle.deleteMany({ where: { key: keyOf(key) } });
     },
   };
 }

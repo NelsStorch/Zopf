@@ -168,7 +168,17 @@ export function OrderForm({
   ).length;
   const progressPercent = Math.round((stepsDone / 5) * 100);
 
-  const setQuantity = (sizeId: number, quantity: number) => setQuantities((q) => ({ ...q, [sizeId]: Math.max(0, Math.min(99, quantity)) }));
+  /** Most pieces of a size this order may hold: what is left plus what this order already has (when changing it). */
+  const maxFor = useMemo(() => {
+    const own = new Map((existing?.items ?? []).filter((i) => i.sizeId !== null).map((i) => [i.sizeId!, i.quantity]));
+    const limits = new Map<number, number>();
+    for (const p of campaign.products)
+      for (const s of p.sizes) limits.set(s.id, s.remaining === null ? 99 : Math.min(99, s.remaining + (own.get(s.id) ?? 0)));
+    return (sizeId: number) => limits.get(sizeId) ?? 99;
+  }, [campaign, existing]);
+
+  const setQuantity = (sizeId: number, quantity: number) =>
+    setQuantities((q) => ({ ...q, [sizeId]: Math.max(0, Math.min(maxFor(sizeId), quantity)) }));
 
   const showError = (msg: string) => {
     setError(msg);
@@ -260,6 +270,7 @@ export function OrderForm({
                 <div className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-2xs">
                   {product.sizes.map((size) => {
                     const q = quantities[size.id] ?? 0;
+                    const max = maxFor(size.id);
                     return (
                       <div
                         key={size.id}
@@ -274,6 +285,16 @@ export function OrderForm({
                             <span> · {t('order.minPrice')}</span>
                             {q > 0 && <span className="ml-2 font-bold tabular-nums text-brand">= {chf(size.priceRappen * q)}</span>}
                           </span>
+                          {max === 0 ? (
+                            <span className="mt-1 block text-xs font-bold text-red-700">{t('order.soldOut')}</span>
+                          ) : (
+                            size.remaining !== null &&
+                            max <= 20 && (
+                              <span className="mt-1 block text-xs font-semibold text-amber-700">
+                                {t('order.remaining', { count: max })}
+                              </span>
+                            )
+                          )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -301,8 +322,9 @@ export function OrderForm({
                           <button
                             type="button"
                             aria-label={`${t('order.more')}: ${product.name} ${size.label}`}
+                            disabled={q >= max}
                             onClick={() => setQuantity(size.id, q + 1)}
-                            className="touch-manipulation flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-base font-bold text-on-brand shadow-2xs transition-all hover:brightness-110 active:scale-95"
+                            className="touch-manipulation flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-base font-bold text-on-brand shadow-2xs transition-all hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
                           >
                             +
                           </button>

@@ -218,6 +218,39 @@ export function paymentReminderMail(s: OrderSummary, manageUrl: string, invoice:
   };
 }
 
+/**
+ * From the delivery view: nobody opened the door. Carries the team's note (where
+ * the plait was left, for instance) and how to reach the club.
+ */
+export function notHomeMail(s: OrderSummary, note: string | null, openRappen: number): Mail {
+  const t = translator(s.locale);
+  const brand = config.brand;
+  return {
+    ...render(s.locale, t('mail.notHome.subject', { appName: brand.appName }), [
+      { p: t('mail.greeting', { name: s.customerName }) },
+      { p: t('mail.notHome.intro') },
+      ...(note ? [{ p: t('mail.notHome.note', { note }) }] : []),
+      ...(openRappen > 0 ? [{ p: t('mail.notHome.open', { amount: formatChf(openRappen, s.locale) }) }] : []),
+      { p: brand.contactEmail ? t('mail.notHome.contact', { email: brand.contactEmail }) : t('mail.notHome.reply') },
+    ]),
+    to: s.email,
+  };
+}
+
+/** From the delivery view: delivered. A thank-you, with a hint when a QR invoice is still open. */
+export function deliveredMail(s: OrderSummary, invoiceOpen: boolean): Mail {
+  const t = translator(s.locale);
+  const brand = config.brand;
+  return {
+    ...render(s.locale, t('mail.delivered.subject', { appName: brand.appName }), [
+      { p: t('mail.greeting', { name: s.customerName }) },
+      { p: t('mail.delivered.intro', { orgName: brand.orgName }) },
+      ...(invoiceOpen ? [{ p: t('mail.delivered.invoiceOpen') }] : []),
+    ]),
+    to: s.email,
+  };
+}
+
 export function cancelledMail(s: OrderSummary): Mail {
   const t = translator(s.locale);
   const number = s.number ?? '';

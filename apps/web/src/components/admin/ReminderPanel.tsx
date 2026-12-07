@@ -105,7 +105,15 @@ export function ReminderPanel({
           ) : (
             status && <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('reminder.nothing')}</p>
           )}
-          {status && !status.running && status.sent + status.failed > 0 && (
+          {status && !status.running && status.stopReason && (
+            <Notice kind="error">
+              {t('reminder.stopped', {
+                sent: status.sent,
+                reason: errorMessage(locale, { ok: false, status: 409, data: null, error: status.stopReason, details: {} }),
+              })}
+            </Notice>
+          )}
+          {status && !status.running && !status.stopReason && status.sent + status.failed > 0 && (
             <Notice kind="ok">{t('reminder.done', { sent: status.sent, failed: status.failed })}</Notice>
           )}
         </>

@@ -25,7 +25,10 @@ cd apps/web && npm run dev                                     # Web auf :3000, 
 
 | Befehl | Wirkung |
 | --- | --- |
-| `npm test` | Tests (Vitest), ohne Datenbank |
+| `npm test` | Unit-Tests (Vitest), ohne Datenbank |
+| `npm run test:db` | Startet eine Test-PostgreSQL im Docker (Port 55432, Container `zopf-test-db`) |
+| `npm run test:integration` | Integrationstests gegen `TEST_DATABASE_URL` (Standard: die Test-DB oben, `zopf_test`) |
+| `npm run test:e2e` | Browsertest (Playwright): startet Backend (Port 4100) und Web (Port 3100) mit eigener DB `E2E_DATABASE_URL` (Standard `zopf_e2e_test` in der Test-DB; einmal anlegen mit `docker exec zopf-test-db createdb -U zopf zopf_e2e_test`). Chromium einmal holen: `npx playwright install chromium` |
 | `npm run lint` | Biome |
 | `npm run build` | Shared, Backend und Web bauen |
 | `npm run db:migrate -- --name was_geaendert` | Migration für eine Schemaänderung erzeugen (braucht laufende DB) |

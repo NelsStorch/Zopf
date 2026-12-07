@@ -120,6 +120,10 @@ export const OrganizationSettingsSchema = z.object({
     .nullable()
     .or(z.literal('')),
   orderConfirmHours: z.coerce.number().int().min(1).max(168),
+  /** Mail to the customer when the delivery team marks "not at home". */
+  notifyNotHome: z.boolean().default(true),
+  /** Mail to the customer when the delivery team marks "delivered". */
+  notifyDelivered: z.boolean().default(false),
 });
 export type OrganizationSettings = z.infer<typeof OrganizationSettingsSchema>;
 

@@ -109,6 +109,87 @@ jobs:
         # Exit code 2 = schema.prisma changed without a migration (npm run db:migrate -- --name was_geaendert).
         run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
+  # Orders, capacity, job leases, login lock, reminder runs, delivery sync and the
+  # bank file against a real PostgreSQL (vitest.integration.mts).
+  integration:
+    name: Integrationstests (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: zopf
+          POSTGRES_PASSWORD: zopf
+          POSTGRES_DB: zopf_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zopf -d zopf_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://zopf:zopf@localhost:5432/zopf_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - name: Prisma-Client erzeugen
+        working-directory: apps/backend
+        run: npx prisma generate
+      - run: npm run test:integration
+
+  # The main flow in a real browser: order, confirm, bank file, delivery view.
+  e2e:
+    name: Browsertest (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: zopf
+          POSTGRES_PASSWORD: zopf
+          POSTGRES_DB: zopf_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zopf -d zopf_e2e_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgresql://zopf:zopf@localhost:5432/zopf_e2e_test
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=packages/shared
+      - name: Prisma-Client erzeugen
+        working-directory: apps/backend
+        run: npx prisma generate
+      - name: Chromium für Playwright
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Bericht bei Fehlern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   docker:
     name: Docker-Image ${{ matrix.app }}
     runs-on: ubuntu-latest

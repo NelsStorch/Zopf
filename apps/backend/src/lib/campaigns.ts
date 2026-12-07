@@ -2,6 +2,7 @@ import type { AdminCampaign, AdminCampaignSummary, PublicCampaign } from '@zopf/
 import { prisma } from './prisma.js';
 import { renderMarkdown } from './markdown.js';
 import { config } from './config.js';
+import { orderedPerSize } from './orders.js';
 
 /** A campaign with its products and sizes in display order, as the admin needs it. */
 export async function loadAdminCampaign(id: number): Promise<AdminCampaign | null> {
@@ -19,6 +20,7 @@ export async function loadAdminCampaign(id: number): Promise<AdminCampaign | nul
     },
   });
   if (!campaign) return null;
+  const ordered = await orderedPerSize(campaign.id);
   return {
     ...toSummary(campaign, campaign._count.orders),
     deliveryTimeText: campaign.deliveryTimeText,
@@ -52,6 +54,8 @@ export async function loadAdminCampaign(id: number): Promise<AdminCampaign | nul
         labelDe: s.labelDe,
         labelEn: s.labelEn,
         priceRappen: s.priceRappen,
+        maxQuantity: s.maxQuantity,
+        ordered: ordered.get(s.id) ?? 0,
         sortOrder: s.sortOrder,
         isActive: s.isActive,
         inUse: s._count.orderItems > 0,
@@ -92,6 +96,7 @@ export async function loadPublicCampaign(locale: 'de' | 'en'): Promise<PublicCam
     (await prisma.campaign.findFirst({ where: { status: 'OPEN' }, orderBy: { deliveryDate: 'desc' }, include })) ??
     (await prisma.campaign.findFirst({ where: { status: 'CLOSED' }, orderBy: { deliveryDate: 'desc' }, include }));
   if (!campaign) return null;
+  const ordered = await orderedPerSize(campaign.id);
   const [confirmedOrders, pieceAgg] = await Promise.all([
     prisma.order.count({ where: { campaignId: campaign.id, status: 'CONFIRMED' } }),
     prisma.orderItem.aggregate({
@@ -121,7 +126,12 @@ export async function loadPublicCampaign(locale: 'de' | 'en'): Promise<PublicCam
         id: p.id,
         name: (en ? p.nameEn : null) ?? p.nameDe,
         description: (en ? p.descriptionEn : null) ?? p.descriptionDe,
-        sizes: p.sizes.map((s) => ({ id: s.id, label: (en ? s.labelEn : null) ?? s.labelDe, priceRappen: s.priceRappen })),
+        sizes: p.sizes.map((s) => ({
+          id: s.id,
+          label: (en ? s.labelEn : null) ?? s.labelDe,
+          priceRappen: s.priceRappen,
+          remaining: s.maxQuantity === null ? null : Math.max(0, s.maxQuantity - (ordered.get(s.id) ?? 0)),
+        })),
       })),
   };
 }
