@@ -48,15 +48,7 @@ export function getBrandConfig(): Brand {
 
 export async function initSettings(log: FastifyBaseLogger): Promise<void> {
   try {
-    // Ensure table exists even before manual migration
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS app_settings (
-        key text PRIMARY KEY,
-        value text NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
-
+    // The table comes from the Prisma migrations (db-migrate.sh runs before the server).
     const rows: { key: string; value: string }[] = await prisma.$queryRawUnsafe(`SELECT key, value FROM app_settings`);
 
     const map = new Map<string, string>();
