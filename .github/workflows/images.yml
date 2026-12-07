@@ -66,22 +66,32 @@ jobs:
           cache-to: type=gha,mode=max,scope=zopf-${{ matrix.name }}
 
   gitops:
-    name: Auto-Deploy zopf-dev (Argo CD)
+    name: Auto-Deploy Dev & Prod-Freigabe-PR (Argo CD)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Image-Tags in NelsStorch/infra aktualisieren
+      # Volle Historie, damit die Commits seit dem Prod-Stand im Freigabe-PR gelistet werden koennen
+      - name: App-Repo auschecken (fuer Changelog)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          path: app
+          persist-credentials: false
+
+      - name: Dev automatisch ausrollen & Prod-PR in NelsStorch/infra erstellen
         env:
           INFRA_TOKEN: ${{ secrets.INFRA_PUSH_TOKEN }}
           TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: |
           TAG="${TARGET_SHA::12}"
-          git clone --depth 1 "https://x-access-token:${INFRA_TOKEN}@github.com/NelsStorch/infra.git" /tmp/infra
+          git clone "https://x-access-token:${INFRA_TOKEN}@github.com/NelsStorch/infra.git" /tmp/infra
           cd /tmp/infra
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # 1) DEV: direkt auf main pushen -> Argo CD rollt zopf-dev sofort automatisch aus
           python3 - <<PY
           import re
           path = "k8s/zopf-dev/01-workloads.yaml"
@@ -94,15 +104,44 @@ jobs:
               f.write(src)
           PY
 
+          if ! git diff --quiet; then
+            git add k8s/zopf-dev/01-workloads.yaml
+            git commit -m "chore(gitops): auto-deploy zopf-dev:${TAG}"
+            for i in 1 2 3; do
+              git push origin main && break
+              git pull --rebase origin main
+              sleep 2
+            done
+          fi
+
+          # 2) PROD: Promotion-Branch + Pull Request fuer manuelle Freigabe in Git
+          git checkout -B promote/zopf-prod origin/main
+          OLD_TAG=$(grep -oP 'zopf-backend:\K[A-Za-z0-9._-]+' k8s/zopf-prod/01-workloads.yaml | head -n1 || true)
+          python3 - <<PY
+          import re
+          path = "k8s/zopf-prod/01-workloads.yaml"
+          tag = "${TAG}"
+          with open(path, "r", encoding="utf-8") as f:
+              src = f.read()
+          for repo in ("ghcr.io/nelsstorch/zopf-backend", "ghcr.io/nelsstorch/zopf-frontend"):
+              src, _ = re.subn(re.escape(repo) + r":[A-Za-z0-9._-]+", f"{repo}:{tag}", src)
+          with open(path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(src)
+          PY
+
           if git diff --quiet; then
-            echo "Keine Aenderung im Infra-Manifest."
+            echo "zopf-prod ist bereits auf ${TAG}."
             exit 0
           fi
 
-          git add k8s/zopf-dev/01-workloads.yaml
-          git commit -m "chore(gitops): auto-deploy zopf-dev:${TAG}"
-          for i in 1 2 3; do
-            git push origin main && break
-            git pull --rebase origin main
-            sleep 2
-          done
+          git add k8s/zopf-prod/01-workloads.yaml
+          git commit -m "chore(release): promote zopf-prod to ${TAG}"
+          git push -f origin promote/zopf-prod
+
+          # PR anlegen (falls noch keiner offen) und Commits seit dem Prod-Stand als Kommentar posten
+          PR_HEAD="promote/zopf-prod" \
+          PR_TITLE="Release: zopf-prod (${TAG})" \
+          PR_BODY="Automatisch nach Dev-Deploy erstellt. Nach Pruefung auf zopf-dev diesen PR mergen, damit Argo CD Prod ausrollt." \
+          OLD_TAG="${OLD_TAG}" TAG="${TAG}" \
+          APP_DIR="${GITHUB_WORKSPACE}/app" APP_REPO="${GITHUB_REPOSITORY}" \
+            python3 .github/scripts/promote-pr.py

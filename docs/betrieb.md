@@ -59,7 +59,7 @@ Nach einer Änderung an der `.env`: `docker compose … up -d` (startet die Cont
 - **Prod nur mit geprüftem Stand:** alles committet, auf `master`, gepusht, CI für genau diesen Commit grün (`gh` angemeldet) und derselbe Stand vorher auf dev deployt.
 - Images bekommen den Git-Stand als Tag; auf dem Server steht der laufende Stand in `REVISION`, die letzten 7 in `.revisions`.
 - **Zurücksetzen:** `.\rollback.ps1 dev -List`, `.\rollback.ps1 prod -Revision <tag> -Reason "…"`. Die Datenbank bleibt, wie sie ist; Migrationen mit `DROP COLUMN/TABLE` nach dem Ziel-Stand stoppen den Rollback.
-- **Kubernetes (GitOps):** CI baut die Images, dev wird automatisch aktualisiert. Prod: Workflow «Deploy Prod (GitOps)» manuell starten (Tag leer = Stand von zopf-dev; nur dort bereits laufende Tags sind erlaubt). Er setzt die Tags in `k8s/zopf-prod` im Infra-Repo, Argo CD rollt aus. Freigabe über das GitHub-Environment `production` (Required reviewers).
+- **Kubernetes (GitOps):** CI baut die Images, dev wird automatisch aktualisiert. Prod: Nach jedem Dev-Deploy legt der Workflow im Infra-Repo einen Freigabe-PR `promote/zopf-prod` an (bzw. aktualisiert ihn) und listet die Commits seit dem aktuellen Prod-Stand als Kommentar. Nach Prüfung auf zopf-dev den PR mergen, Argo CD rollt Prod aus.
 - Discord-Meldungen, wenn in `deploy.config.ps1` ein Webhook steht. Die Serveradresse steht nie in den Meldungen.
 
 ## Adressverzeichnis
