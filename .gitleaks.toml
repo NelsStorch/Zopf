@@ -6,9 +6,10 @@ title = "Zopfaktion"
 useDefault = true
 
 [allowlist]
-description = "Platzhalter in .env.example und das feste Secret der Unit-Tests, keine echten Geheimnisse"
+description = "Platzhalter in .env.example und die festen Secrets der Unit- und E2E-Tests, keine echten Geheimnisse"
 regexTarget = "match"
 regexes = [
   '''MIND_32_ZEICHEN_ZUFALL''',
   '''test-secret-with-at-least-32-characters-ok''',
+  '''e2e-secret-with-at-least-32-characters-ok''',
 ]
