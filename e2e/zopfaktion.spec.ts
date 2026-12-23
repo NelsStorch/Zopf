@@ -134,3 +134,37 @@ test('planning: a route goes on foot by default and can be switched to the car',
   await page.goto(`/route/${token}`);
   await expect(page.getByRole('link', { name: 'Navigation' }).first()).toHaveAttribute('href', /travelmode=driving/);
 });
+
+test('import: a list goes into a draft, one route per group', async ({ page }) => {
+  const campaign = await prisma.campaign.create({
+    data: {
+      slug: 'e2e-liste',
+      name: 'E2E-Liste',
+      status: 'DRAFT',
+      deliveryDate: new Date(Date.now() + 3 * 86_400_000),
+      orderDeadline: new Date(),
+      zipCodes: [],
+      orderPrefix: 'E2EL',
+    },
+  });
+  await page.goto('/admin/login');
+  await page.locator('input[name="username"]').fill(E2E.admin.username);
+  await page.locator('input[name="password"]').fill(E2E.admin.password);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/admin(?!\/login)/);
+  await page.goto(`/admin/aktionen/${campaign.id}/bestellungen`);
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Artikel').fill('Schuhe');
+  const csv = 'Name;Strasse;Hausnummer;PLZ;Ort;Grösse;Gruppe\nJürg Muster;Testgasse;2;8000;Musterstadt;42;Nord\nOhne Adresse;;;;;40;Nord\n';
+  // As Excel saves it: Windows-1252.
+  await page.locator('input[type="file"]').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+  await expect(page.getByText('1 Bestellungen mit 1 Stück')).toBeVisible();
+  await expect(page.getByText('Adresse unvollständig')).toBeVisible();
+  await page.screenshot({ path: 'test-results/import-preview.png' });
+  await page.getByRole('button', { name: '1 Bestellungen übernehmen' }).click();
+  await expect(page.getByText('Jürg Muster').first()).toBeVisible();
+  const order = await prisma.order.findFirstOrThrow({ where: { campaignId: campaign.id }, include: { route: true } });
+  expect(order).toMatchObject({ customerName: 'Jürg Muster', locationSource: 'DIRECTORY', route: { name: 'Nord' } });
+  await page.goto('/');
+  await expect(page.getByText('E2E-Liste')).toHaveCount(0);
+});

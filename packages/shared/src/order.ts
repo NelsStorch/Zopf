@@ -162,6 +162,34 @@ export const BankFileSchema = z.object({
   contentBase64: z.string().max(10_000_000),
 });
 
+/** List of orders (CSV) for a draft; base64 for the same reason. */
+export const OrderImportSchema = z.object({
+  contentBase64: z.string().min(1).max(3_000_000),
+  /** What everybody on the list gets; the sizes come from the list. */
+  productName: z.string().trim().min(1).max(120),
+  /** false: only show what would happen. */
+  apply: z.boolean(),
+});
+
+export interface ImportProblem {
+  /** Line in the file, the header is line 1. */
+  line: number;
+  name: string;
+  reason: 'name' | 'address' | 'quantity';
+}
+
+export interface OrderImportResult {
+  orders: number;
+  pieces: number;
+  /** Already there (same name and address). */
+  skipped: number;
+  groups: { name: string; orders: number }[];
+  problems: ImportProblem[];
+  applied: boolean;
+  /** Stored, but the pin has to be set by hand. */
+  withoutLocation: number;
+}
+
 export const BankApplySchema = z.object({
   items: z
     .array(z.object({ orderId: z.number().int().positive(), bookedAt: z.string().max(20).nullable() }))

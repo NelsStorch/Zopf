@@ -66,6 +66,8 @@ Danach: Mail mit **Bestätigungslink**. Erst der Klick macht die Bestellung gül
 
 **Persönlicher Link** (`/bestellung/<token>`): Bestellung ansehen, bis Bestellschluss ändern oder stornieren, Rechnung herunterladen. Der Token steht nur gehasht in der DB; «Link erneut senden» erzeugt einen neuen. Jede Änderung erzeugt eine neue Rechnung (gleiche Nummer, neuer Betrag) und eine Mail.
 
+**Bestellungen aus einer Liste**: Für Dinge, die nur noch verteilt werden müssen, übernimmt der Admin im Entwurf eine CSV (Name, Strasse, Hausnummer, PLZ, Ort, Grösse, Anzahl, Gruppe, Bemerkung; UTF-8 oder Windows-1252). Zuerst eine Vorschau mit den Zeilen, die nicht passen, dann übernehmen: ohne E-Mail und Preis, pro Gruppe eine Route mit dem nächsten Startpunkt; ohne Gruppe bleibt die Bestellung «nicht zugeteilt». Schon vorhandene (gleicher Name, gleiche Adresse) werden ausgelassen. Ein Entwurf ist nie öffentlich sichtbar.
+
 ### 3. Zahlung
 
 - **Preise sind Mindestpreise.** Das Formular ermuntert zu mehr: Schnellwahl «Aufrunden auf …», +5, +10, +20 oder eigener Betrag. Der Zustupf steht als «Spende» in Bestellung, Mail und Rechnung und zählt zum Total.
@@ -184,4 +186,5 @@ Alle Variablen mit Erklärung: `.env.example`.
 14. **Mails am Liefertag**: «Nicht angetroffen» (Standard an, mit Notiz des Teams) und Dankesmail «Geliefert» (Standard aus), in den Einstellungen schaltbar, je Bestellung höchstens einmal. ✅
 15. **Abschluss-Übersicht**: Eingang nach Zahlungsart und Vergleich mit der vorherigen Aktion. ✅
 16. **OSRM-Container** mit Kartenausschnitt des Liefergebiets, pro Route zu Fuss (Standard) oder mit dem Auto. ✅
-17. **Tests**: Integrationstests gegen PostgreSQL und ein Browsertest (Playwright) für den Hauptablauf, beide in der CI. ✅
+17. **Listen-Import** (CSV) in eine Aktion im Entwurf, pro Gruppe eine Route. ✅
+18. **Tests**: Integrationstests gegen PostgreSQL und ein Browsertest (Playwright) für den Hauptablauf, beide in der CI. ✅

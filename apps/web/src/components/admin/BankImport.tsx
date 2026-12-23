@@ -7,7 +7,7 @@ import { api, errorMessage } from '@/lib/client';
 import { Button, Notice } from './ui';
 
 /** File as base64 without the data-URL prefix (the WAF must not see raw XML). */
-function readBase64(file: File): Promise<string> {
+export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));

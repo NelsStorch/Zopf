@@ -3,6 +3,7 @@ import { formatChf, type AdminCampaign, type AdminOrderRow, type CampaignCompari
 import { BankImport } from '@/components/admin/BankImport';
 import { CampaignComparisonCard } from '@/components/admin/CampaignComparisonCard';
 import { CampaignSubnav } from '@/components/admin/CampaignSubnav';
+import { OrderImport } from '@/components/admin/OrderImport';
 import { OrdersTable } from '@/components/admin/OrdersTable';
 import { serverApi } from '@/lib/api';
 import { getI18n } from '@/lib/i18n';
@@ -68,12 +69,16 @@ export default async function OrdersPage({ params }: { params: Promise<{ id: str
 
       {confirmed.some((o) => o.paymentMethod === 'QR_INVOICE') && <BankImport locale={locale} campaignId={campaign.id} />}
 
+      {campaign.status === 'DRAFT' && (
+        <OrderImport locale={locale} campaignId={campaign.id} productName={campaign.products[0]?.nameDe ?? ''} />
+      )}
+
       {orders.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
           <p className="text-sm text-stone-500">{t('orders.empty')}</p>
         </div>
       ) : (
-        <OrdersTable locale={locale} initial={orders} />
+        <OrdersTable locale={locale} initial={orders} key={orders.length} />
       )}
     </section>
   );

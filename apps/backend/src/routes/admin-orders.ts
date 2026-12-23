@@ -6,6 +6,7 @@ import {
   BulkPaidSchema,
   LOCALE_COOKIE,
   OrderIdsSchema,
+  OrderImportSchema,
   PaymentUpdateSchema,
   resolveLocale,
   type AdminOrderRow,
@@ -20,6 +21,7 @@ import { formatNumber, invoiceAttachment, invoiceData, manageUrl, orderInclude, 
 import { invoiceFilename, renderInvoice } from '../lib/invoice.js';
 import { newToken } from '../lib/tokens.js';
 import { pdfDisposition } from '../lib/pdf-response.js';
+import { ImportError, importOrders } from '../lib/order-import.js';
 import { applyBankPayments, camtDocuments, matchBankEntries, parseCamt } from '../lib/camt.js';
 
 const IdParams = z.object({ id: z.coerce.number().int().positive() });
@@ -145,6 +147,24 @@ export async function adminOrderRoutes(app: FastifyInstance) {
     }
   );
 
+  /** Orders from a list (CSV): first a preview, with apply = true they are stored. */
+  app.post(
+    '/campaigns/:id/import',
+    { schema: { params: IdParams, body: OrderImportSchema }, bodyLimit: 4 * 1024 * 1024 },
+    async (request, reply) => {
+      const { id } = IdParams.parse(request.params);
+      const { contentBase64, productName, apply } = OrderImportSchema.parse(request.body);
+      try {
+        const result = await importOrders(id, Buffer.from(contentBase64, 'base64'), productName, apply, request.log);
+        if (result.applied) await audit(request, 'orders_imported', 'campaign', id, { orders: result.orders }, request.auth.id);
+        return result;
+      } catch (err) {
+        if (err instanceof ImportError) return reply.status(err.code === 'not_found' ? 404 : 409).send({ error: err.code });
+        throw err;
+      }
+    }
+  );
+
   /** Books the payments the admin picked from the bank file: paid by bank, on the booking day. */
   app.post('/campaigns/:id/bank-payments', { schema: { params: IdParams, body: BankApplySchema } }, async (request) => {
     const { id } = IdParams.parse(request.params);
@@ -230,8 +250,8 @@ export async function adminOrderRoutes(app: FastifyInstance) {
       data: { status: 'CANCELLED', cancelledAt: new Date() },
       include: orderInclude,
     });
-    // An unconfirmed order never got anything from us, so no mail either.
-    if (order.status === 'CONFIRMED') {
+    // An unconfirmed order never got anything from us, so no mail either; an imported one has no address.
+    if (order.status === 'CONFIRMED' && order.email) {
       await sendMail(cancelledMail(toSummary(cancelled)), request.log);
       await prisma.orderMailLog.create({ data: { orderId: id, kind: 'cancelled' } });
     }
