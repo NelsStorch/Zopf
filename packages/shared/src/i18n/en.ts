@@ -365,6 +365,7 @@ export const en: Record<MessageKey, string> = {
   'planning.none': '– none –',
   'planning.stops': '{count} stops',
   'planning.length': '{km} km straight line',
+  'planning.roadLength': '{km} km by road',
   'planning.collect': 'Collect {amount}',
   'planning.optimize': 'Recalculate order',
   'planning.edit': 'Edit',

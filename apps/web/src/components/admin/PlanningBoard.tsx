@@ -595,7 +595,9 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
                           · {route.pieces} {isEn ? 'loaves' : 'Zöpfe'}
                         </span>
                         <span>· {t(route.travelMode === 'CAR' ? 'planning.modeCar' : 'planning.modeFoot')}</span>
-                        <span>· {t('planning.length', { km: (route.lengthMeters / 1000).toFixed(1) })}</span>
+                        <span>
+                          · {t(route.path ? 'planning.roadLength' : 'planning.length', { km: (route.lengthMeters / 1000).toFixed(1) })}
+                        </span>
                         {route.openRappen > 0 && (
                           <span className="font-semibold text-amber-800">· {t('planning.collect', { amount: chf(route.openRappen) })}</span>
                         )}

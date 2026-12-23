@@ -7,6 +7,7 @@ import {
   balancedClusters,
   haversine,
   osrmMatrix,
+  osrmPath,
   pathLength,
   ROUTE_COLORS,
   sequence,
@@ -67,31 +68,35 @@ export async function loadPlanning(campaignId: number): Promise<Planning | null>
   // Last change from each route's delivery view.
   const activity = await prisma.deliveryEvent.groupBy({ by: ['routeId'], where: { route: { campaignId } }, _max: { receivedAt: true } });
   const lastActivity = new Map(activity.map((a) => [a.routeId, a._max.receivedAt]));
-  const routes: PlanningRoute[] = campaign.routes.map((r) => {
-    const own = stops.filter((s) => s.routeId === r.id).sort((a, b) => (a.routeSeq ?? 1e9) - (b.routeSeq ?? 1e9));
-    const ownOrders = orders.filter((o) => o.routeId === r.id);
-    const depot = r.depotId ? depots.get(r.depotId) : undefined;
-    const points: Point[] = [...(depot && located(depot) ? [depot] : []), ...own.filter(located)];
-    const length = points.reduce((sum, p, i) => (i === 0 ? 0 : sum + haversine(points[i - 1], p)), 0);
-    return {
-      id: r.id,
-      name: r.name,
-      color: r.color,
-      leaders: r.leaders,
-      depotId: r.depotId,
-      travelMode: r.travelMode,
-      released: r.releasedAt !== null,
-      link: routeLink(r),
-      stops: own.length,
-      pieces: own.reduce((s, o) => s + o.pieces, 0),
-      openRappen: own.reduce((s, o) => s + o.openRappen, 0),
-      lengthMeters: Math.round(length),
-      delivered: ownOrders.filter((o) => o.deliveryStatus === 'DELIVERED').length,
-      notHome: ownOrders.filter((o) => o.deliveryStatus === 'NOT_HOME').length,
-      collectedRappen: ownOrders.filter((o) => o.paidVia === 'CASH' || o.paidVia === 'TWINT').reduce((s, o) => s + o.totalRappen, 0),
-      lastActivity: lastActivity.get(r.id)?.toISOString() ?? null,
-    };
-  });
+  const routes: PlanningRoute[] = await Promise.all(
+    campaign.routes.map(async (r) => {
+      const own = stops.filter((s) => s.routeId === r.id).sort((a, b) => (a.routeSeq ?? 1e9) - (b.routeSeq ?? 1e9));
+      const ownOrders = orders.filter((o) => o.routeId === r.id);
+      const depot = r.depotId ? depots.get(r.depotId) : undefined;
+      const points: Point[] = [...(depot && located(depot) ? [depot] : []), ...own.filter(located)];
+      const way = await roadPath(points, r.travelMode);
+      const length = way?.meters ?? points.reduce((sum, p, i) => (i === 0 ? 0 : sum + haversine(points[i - 1], p)), 0);
+      return {
+        id: r.id,
+        name: r.name,
+        color: r.color,
+        leaders: r.leaders,
+        depotId: r.depotId,
+        travelMode: r.travelMode,
+        released: r.releasedAt !== null,
+        link: routeLink(r),
+        stops: own.length,
+        pieces: own.reduce((s, o) => s + o.pieces, 0),
+        openRappen: own.reduce((s, o) => s + o.openRappen, 0),
+        lengthMeters: Math.round(length),
+        path: way?.line ?? null,
+        delivered: ownOrders.filter((o) => o.deliveryStatus === 'DELIVERED').length,
+        notHome: ownOrders.filter((o) => o.deliveryStatus === 'NOT_HOME').length,
+        collectedRappen: ownOrders.filter((o) => o.paidVia === 'CASH' || o.paidVia === 'TWINT').reduce((s, o) => s + o.totalRappen, 0),
+        lastActivity: lastActivity.get(r.id)?.toISOString() ?? null,
+      };
+    })
+  );
 
   return {
     campaign: { id: campaign.id, name: campaign.name },
@@ -106,6 +111,24 @@ export async function loadPlanning(campaignId: number): Promise<Planning | null>
     stops,
     roadDistances: { FOOT: config.osrmUrl('FOOT') !== null, CAR: config.osrmUrl('CAR') !== null },
   };
+}
+
+type RoadPath = Awaited<ReturnType<typeof osrmPath>>;
+const paths = new Map<string, RoadPath>();
+
+/** The way of a route on the map. Kept in memory: the board loads often, the order rarely changes. */
+async function roadPath(points: Point[], mode: TravelMode): Promise<RoadPath> {
+  const url = config.osrmUrl(mode);
+  if (!url) return null;
+  const key = JSON.stringify([url, points.map((p) => [p.lat, p.lng])]);
+  const known = paths.get(key);
+  if (known) return known;
+  const path = await osrmPath(url, points, mode);
+  if (path) {
+    if (paths.size >= 100) paths.delete(paths.keys().next().value!);
+    paths.set(key, path);
+  }
+  return path;
 }
 
 /** Real roads and paths from OSRM when configured for this way of travelling, straight lines otherwise. */

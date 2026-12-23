@@ -98,8 +98,10 @@ export interface PlanningRoute {
   stops: number;
   pieces: number;
   openRappen: number;
-  /** Straight-line length of the route from its start point, in metres. */
+  /** Length of the route from its start point, in metres: along `path`, or straight lines without one. */
   lengthMeters: number;
+  /** The way along roads and paths as [lat, lng], null without a road network. */
+  path: [number, number][] | null;
   /** Progress on delivery day. */
   delivered: number;
   notHome: number;

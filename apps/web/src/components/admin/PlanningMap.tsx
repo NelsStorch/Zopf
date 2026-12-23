@@ -86,7 +86,8 @@ export function PlanningMap({
           const stops = planning.stops
             .filter((s) => s.routeId === route.id && s.lat !== null && s.lng !== null)
             .sort((a, b) => (a.routeSeq ?? 1e9) - (b.routeSeq ?? 1e9));
-          const line: [number, number][] = [
+          // Along the roads when known; a straight line hides that a street does not go through.
+          const line: [number, number][] = route.path ?? [
             ...(depot?.lat != null && depot.lng != null ? [[depot.lat, depot.lng] as [number, number]] : []),
             ...stops.map((s) => [s.lat!, s.lng!] as [number, number]),
           ];

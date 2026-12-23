@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { balancedClusters, haversine, osrmMatrix, pathLength, sequence, straightLine, type Stop } from './routing.js';
+import { balancedClusters, haversine, osrmMatrix, osrmPath, pathLength, sequence, straightLine, type Stop } from './routing.js';
 
 /** A grid of stops around a made-up village; the coordinates only need to be plausible. */
 function grid(n: number, base = { lat: 47.4, lng: 8.7 }, step = 0.002): Stop[] {
@@ -64,6 +64,106 @@ describe('sequence', () => {
     const visited = [0, ...order.map((i) => i + 1)];
     const inInputOrder = [0, ...stops.map((_, i) => i + 1)];
     expect(pathLength(visited, dist)).toBeLessThanOrEqual(pathLength(inInputOrder, dist));
+  });
+});
+
+describe('sequence on real roads', () => {
+  // Start, A, B, C, D, end as measured in a village: A and C are 220 m apart, but only a footpath joins them.
+  const foot = [
+    [0, 306, 282, 602, 391, 1193],
+    [306, 0, 395, 296, 434, 1159],
+    [282, 395, 0, 566, 129, 979],
+    [602, 296, 566, 0, 532, 1258],
+    [391, 434, 129, 532, 0, 944],
+    [1193, 1159, 979, 1258, 944, 0],
+  ];
+  const car = [
+    [0, 43, 23, 86, 62, 103],
+    [55, 0, 54, 117, 93, 134],
+    [23, 53, 0, 63, 40, 80],
+    [91, 121, 68, 0, 93, 134],
+    [52, 82, 29, 88, 0, 98],
+    [108, 137, 84, 144, 102, 0],
+  ];
+
+  it('takes the footpath on foot and stays on the road by car', () => {
+    expect(sequence(5, (a, b) => foot[a][b])).toEqual([0, 2, 1, 3, 4]);
+    // By car the last stop comes when it is cheapest; no order may be faster.
+    const all = (left: number[]): number[][] =>
+      left.length ? left.flatMap((x) => all(left.filter((y) => y !== x)).map((r) => [x, ...r])) : [[]];
+    const time = (order: number[]) => pathLength([0, ...order.map((i) => i + 1)], (a, b) => car[a][b]);
+    expect(time(sequence(5, (a, b) => car[a][b]))).toBe(Math.min(...all([0, 1, 2, 3, 4]).map(time)));
+  });
+
+  it('finds the shortest order of small routes, also with one-way streets', () => {
+    let seed = 11;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const all = (left: number[]): number[][] =>
+      left.length ? left.flatMap((x) => all(left.filter((y) => y !== x)).map((r) => [x, ...r])) : [[]];
+    const orders = all([1, 2, 3, 4, 5, 6, 7]);
+    for (let i = 0; i < 10; i++) {
+      const p = Array.from({ length: 8 }, () => ({ lat: 47.4 + rnd() * 0.01, lng: 8.7 + rnd() * 0.01 }));
+      const factor = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => 1 + rnd()));
+      const dist = (a: number, b: number) => haversine(p[a], p[b]) * factor[a][b];
+      const shortest = Math.min(...orders.map((o) => pathLength([0, ...o], dist)));
+      const found = pathLength([0, ...sequence(7, dist).map((x) => x + 1)], dist);
+      expect(found).toBeCloseTo(shortest, 3);
+    }
+  });
+
+  it('stays quick and repeatable with 300 stops', () => {
+    const stops = grid(300);
+    const dist = straightLine({ lat: 47.4, lng: 8.7 }, stops);
+    const begin = performance.now();
+    const order = sequence(300, dist);
+    expect(performance.now() - begin).toBeLessThan(3000);
+    expect(new Set(order).size).toBe(300);
+    expect(sequence(300, dist)).toEqual(order);
+  });
+});
+
+describe('osrmPath', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const points = [
+    { lat: 47.4, lng: 8.7 },
+    { lat: 47.41, lng: 8.71 },
+  ];
+  const answer = (distance: number) => ({
+    code: 'Ok',
+    routes: [
+      {
+        distance: 1500,
+        geometry: {
+          coordinates: [
+            [8.7, 47.4],
+            [8.705, 47.4],
+            [8.71, 47.41],
+          ],
+        },
+      },
+    ],
+    waypoints: [{ distance: 3 }, { distance }],
+  });
+
+  it('gives the way as lat/lng, and null outside the map area or without an answer', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify(answer(5))));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await osrmPath('http://osrm:5001/', points, 'CAR')).toEqual({
+      meters: 1500,
+      line: [
+        [47.4, 8.7],
+        [47.4, 8.705],
+        [47.41, 8.71],
+      ],
+    });
+    expect(fetchMock.mock.calls[0][0]).toContain('http://osrm:5001/route/v1/driving/8.700000,47.400000;8.710000,47.410000?');
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(answer(900))));
+    expect(await osrmPath('http://osrm:5001', points, 'CAR')).toBeNull();
+    vi.stubGlobal('fetch', async () => Promise.reject(new Error('down')));
+    expect(await osrmPath('http://osrm:5001', points, 'FOOT')).toBeNull();
   });
 });
 

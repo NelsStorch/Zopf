@@ -3,8 +3,9 @@
  *
  * 1. cluster: balanced k-means on the map. Each group gets about the same number
  *    of pieces (not stops), so no team carries twice as many crates.
- * 2. sequence: per route, nearest neighbour from the start point, improved with
- *    2-opt. The route is open (it does not return to the start).
+ * 2. sequence: per route, nearest neighbour from the start point, improved by
+ *    turning sections around and moving stops, with several fresh tries. The
+ *    route is open (it does not return to the start).
  *
  * Distances are straight lines (haversine) unless a matrix is given, e.g. from an
  * own OSRM server (see osrmMatrix). That one may differ per direction (one-way
@@ -120,40 +121,32 @@ export function straightLine(start: Point, stops: Point[]): Distance {
 const pathLength = (path: number[], dist: Distance) => path.reduce((s, v, i) => (i === 0 ? s : s + dist(path[i - 1], v)), 0);
 
 /**
- * Order of visit for one route: indices 0..n-1 into `stops`. Starts at index 0
- * of the distance function (the start point), goes to the nearest stop next,
- * then improves the open path with 2-opt until nothing gets shorter.
+ * Shortens an open path in place (index 0, the start, stays first) until neither
+ * turning a section around (2-opt) nor moving up to three neighbouring stops to
+ * another place (or-opt) helps. Turning around also changes a section's own length
+ * when the way back differs (one-way streets), so running sums are kept in both
+ * directions.
  */
-export function sequence(count: number, dist: Distance): number[] {
-  if (count <= 1) return count === 1 ? [0] : [];
-  const left = new Set(Array.from({ length: count }, (_, i) => i + 1));
-  const path = [0];
-  while (left.size) {
-    const last = path[path.length - 1];
-    let best = -1;
-    for (const c of left) if (best < 0 || dist(last, c) < dist(last, best)) best = c;
-    path.push(best);
-    left.delete(best);
-  }
-  // 2-opt on the open path (index 0, the start, stays fixed). Turning a section
-  // around also changes its own length when the way back differs (one-way streets),
-  // so keep running sums in both directions.
-  const forth = new Array<number>(path.length).fill(0);
-  const back = new Array<number>(path.length).fill(0);
+function improve(path: number[], dist: Distance) {
+  const n = path.length;
+  const forth = new Array<number>(n).fill(0);
+  const back = new Array<number>(n).fill(0);
   const measure = () => {
-    for (let i = 1; i < path.length; i++) {
+    for (let i = 1; i < n; i++) {
       forth[i] = forth[i - 1] + dist(path[i - 1], path[i]);
       back[i] = back[i - 1] + dist(path[i], path[i - 1]);
     }
   };
+  /** Way between two positions; the path is open, so there is none after its end. */
+  const hop = (a: number, b: number) => (b < n ? dist(path[a], path[b]) : 0);
   measure();
   let improved = true;
-  for (let round = 0; improved && round < 50; round++) {
+  for (let round = 0; improved && round < 100; round++) {
     improved = false;
-    for (let i = 1; i < path.length - 1; i++) {
-      for (let j = i + 1; j < path.length; j++) {
-        const before = dist(path[i - 1], path[i]) + forth[j] - forth[i] + (j + 1 < path.length ? dist(path[j], path[j + 1]) : 0);
-        const after = dist(path[i - 1], path[j]) + back[j] - back[i] + (j + 1 < path.length ? dist(path[i], path[j + 1]) : 0);
+    for (let i = 1; i < n - 1; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const before = hop(i - 1, i) + forth[j] - forth[i] + hop(j, j + 1);
+        const after = hop(i - 1, j) + back[j] - back[i] + hop(i, j + 1);
         if (after + 1e-6 < before) {
           path.splice(i, j - i + 1, ...path.slice(i, j + 1).reverse());
           measure();
@@ -161,11 +154,80 @@ export function sequence(count: number, dist: Distance): number[] {
         }
       }
     }
+    for (let size = 1; size <= 3; size++) {
+      for (let i = 1; i + size <= n; i++) {
+        const j = i + size - 1;
+        const gap = hop(i - 1, j + 1);
+        const saved = hop(i - 1, i) + hop(j, j + 1) - gap;
+        const turn = back[j] - back[i] - (forth[j] - forth[i]);
+        // Best new place: after position k, outside the section.
+        let best = -1e-6;
+        let to = -1;
+        let turned = false;
+        for (let k = 0; k < n; k++) {
+          if (k >= i - 1 && k <= j) continue;
+          const open = hop(k, k + 1);
+          const straight = hop(k, i) + (k + 1 < n ? dist(path[j], path[k + 1]) : 0) - open - saved;
+          const around = hop(k, j) + (k + 1 < n ? dist(path[i], path[k + 1]) : 0) - open - saved + turn;
+          if (Math.min(straight, around) < best) {
+            best = Math.min(straight, around);
+            to = k;
+            turned = around < straight;
+          }
+        }
+        if (to < 0) continue;
+        const section = path.splice(i, size);
+        path.splice(to > j ? to - size + 1 : to + 1, 0, ...(turned ? section.reverse() : section));
+        measure();
+        improved = true;
+      }
+    }
+  }
+}
+
+/**
+ * Order of visit for one route: indices 0..n-1 into `stops`. Starts at index 0
+ * of the distance function (the start point), goes to the nearest stop next, then
+ * improves that. As this can get stuck in a detour, the best order is shaken up
+ * (three sections swapped) and improved again a number of times. The same input
+ * always gives the same order.
+ */
+export function sequence(count: number, distance: Distance): number[] {
+  if (count <= 1) return count === 1 ? [0] : [];
+  // Asked for over and over, so work it out once.
+  const size = count + 1;
+  const table = Float64Array.from({ length: size * size }, (_, i) => distance(Math.floor(i / size), i % size));
+  const dist: Distance = (a, b) => table[a * size + b];
+  const left = new Set(Array.from({ length: count }, (_, i) => i + 1));
+  let path = [0];
+  while (left.size) {
+    const last = path[path.length - 1];
+    let best = -1;
+    for (const c of left) if (best < 0 || dist(last, c) < dist(last, best)) best = c;
+    path.push(best);
+    left.delete(best);
+  }
+  improve(path, dist);
+  let length = pathLength(path, dist);
+  const rnd = random(count * 7919);
+  // Large routes take longer per try, so they get fewer.
+  const tries = count < 4 ? 0 : Math.max(5, Math.min(300, Math.floor(400_000 / count ** 2)));
+  for (let i = 0; i < tries; i++) {
+    const [a, b, c] = [0, 0, 0].map(() => 1 + Math.floor(rnd() * size)).sort((x, y) => x - y);
+    const next = [...path.slice(0, a), ...path.slice(b, c), ...path.slice(a, b), ...path.slice(c)];
+    improve(next, dist);
+    const nextLength = pathLength(next, dist);
+    if (nextLength + 1e-6 < length) {
+      path = next;
+      length = nextLength;
+    }
   }
   return path.slice(1).map((p) => p - 1);
 }
 
 export { pathLength };
+
+const PROFILE = { FOOT: 'foot', CAR: 'driving' } as const;
 
 /** Further than this from the nearest known road: outside the server's map area. */
 const MAX_SNAP_METERS = 500;
@@ -179,9 +241,9 @@ const MAX_SNAP_METERS = 500;
 export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], mode: TravelMode = 'FOOT'): Promise<Distance | null> {
   if (stops.length === 0 || stops.length > 300) return null;
   const coords = [start, ...stops].map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-  const [profile, annotation] = mode === 'CAR' ? ['driving', 'duration'] : ['foot', 'distance'];
+  const annotation = mode === 'CAR' ? 'duration' : 'distance';
   try {
-    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${profile}/${coords}?annotations=${annotation}`, {
+    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${PROFILE[mode]}/${coords}?annotations=${annotation}`, {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
@@ -197,6 +259,34 @@ export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], 
     // No way between two points: straight line, by car at a walking pace so it comes last.
     const line = straightLine(start, stops);
     return (a, b) => m[a]?.[b] ?? line(a, b);
+  } catch {
+    return null;
+  }
+}
+
+/** The way along roads and paths through the points in this order, for the map; null like osrmMatrix. */
+export async function osrmPath(
+  baseUrl: string,
+  points: Point[],
+  mode: TravelMode
+): Promise<{ meters: number; line: [number, number][] } | null> {
+  if (points.length < 2 || points.length > 301) return null;
+  const coords = points.map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+  try {
+    // Turning round at a stop is fine, as in the matrix.
+    const res = await fetch(
+      `${baseUrl.replace(/\/+$/, '')}/route/v1/${PROFILE[mode]}/${coords}?overview=full&geometries=geojson&continue_straight=false`,
+      { signal: AbortSignal.timeout(3_000) }
+    );
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      code?: string;
+      routes?: { distance: number; geometry: { coordinates: [number, number][] } }[];
+      waypoints?: { distance?: number }[];
+    };
+    const route = body.routes?.[0];
+    if (body.code !== 'Ok' || !route || body.waypoints?.some((w) => (w.distance ?? 0) > MAX_SNAP_METERS)) return null;
+    return { meters: route.distance, line: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]) };
   } catch {
     return null;
   }

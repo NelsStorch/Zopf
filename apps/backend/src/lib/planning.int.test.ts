@@ -16,6 +16,16 @@ const asked: string[] = [];
 beforeAll(async () => {
   osrm = http.createServer((req, res) => {
     const url = req.url ?? '';
+    if (url.startsWith('/route/')) {
+      const coordinates = url
+        .split('?')[0]
+        .split('/')
+        .pop()!
+        .split(';')
+        .map((c) => c.split(',').map(Number));
+      res.end(JSON.stringify({ code: 'Ok', routes: [{ distance: 4321, geometry: { coordinates } }], waypoints: [] }));
+      return;
+    }
     asked.push(url);
     const lats = url
       .split('?')[0]
@@ -79,6 +89,10 @@ describe('way of travelling', () => {
     expect(car.statusCode).toBe(200);
     expect(car.json().routes[0].travelMode).toBe('CAR');
     expect(car.json().roadDistances).toEqual({ FOOT: true, CAR: true });
+    // The way along the roads, from the start point through the stops in order.
+    expect(car.json().routes[0]).toMatchObject({ lengthMeters: 4321 });
+    expect(car.json().routes[0].path[0]).toEqual([47.399, 8.7]);
+    expect(car.json().routes[0].path).toHaveLength(5);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('/driving/');
     expect(await order(route.id)).toEqual([4, 3, 2, 1]);

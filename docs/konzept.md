@@ -92,8 +92,8 @@ Das OK gibt die Anzahl Routen ein. Zwei Verfahren, wählbar:
 
 | Verfahren | Braucht | Ergebnis |
 | --- | --- | --- |
-| **Standard** | nichts | Ausgeglichenes k-Means nach Luftlinie (Routen etwa gleich viele *Zöpfe*, nicht nur Stopps). Innerhalb der Route Reihenfolge per Nearest-Neighbour + 2-opt. Gut für Dorf/Quartier, zu Fuss oder mit dem Velo. |
-| **Mit Strassennetz** | `OSRM_URL` (zu Fuss) und `OSRM_CAR_URL` (Auto), z. B. der mitgelieferte OSRM-Container | Gruppen wie oben, Reihenfolge nach echten Wegen: zu Fuss nach Distanz, mit dem Auto nach Fahrzeit (inkl. Einbahnen). Unnötige Wechsel zwischen Parallelstrassen werden seltener, weil der Umweg um den Block zählt. Fehlt der Server oder liegt ein Stopp ausserhalb seines Gebiets, gilt die Luftlinie. |
+| **Standard** | nichts | Ausgeglichenes k-Means nach Luftlinie (Routen etwa gleich viele *Zöpfe*, nicht nur Stopps). Innerhalb der Route Reihenfolge per Nearest-Neighbour, verbessert durch Umdrehen und Verschieben von Abschnitten mit mehreren Neustarts. Gut für Dorf/Quartier, zu Fuss oder mit dem Velo. |
+| **Mit Strassennetz** | `OSRM_URL` (zu Fuss) und `OSRM_CAR_URL` (Auto), z. B. der mitgelieferte OSRM-Container | Gruppen wie oben, Reihenfolge nach echten Wegen: zu Fuss nach Distanz, mit dem Auto nach Fahrzeit (inkl. Einbahnen). Die Karte zeichnet den Weg entlang der Strassen. Unnötige Wechsel zwischen Parallelstrassen werden seltener, weil der Umweg um den Block zählt. Fehlt der Server oder liegt ein Stopp ausserhalb seines Gebiets, gilt die Luftlinie. |
 
 Pro Route wählbar: **zu Fuss** (Standard) oder **mit dem Auto**. Ein Wechsel berechnet die Reihenfolge der Route neu; «Navigation» in der Lieferansicht öffnet die Karten-App im passenden Modus.
 

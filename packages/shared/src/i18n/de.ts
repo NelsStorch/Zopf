@@ -368,6 +368,7 @@ export const de = {
   'planning.none': '– keine –',
   'planning.stops': '{count} Stopps',
   'planning.length': '{km} km Luftlinie',
+  'planning.roadLength': '{km} km Weg',
   'planning.collect': 'Kassieren {amount}',
   'planning.optimize': 'Reihenfolge neu berechnen',
   'planning.edit': 'Bearbeiten',
