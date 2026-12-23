@@ -89,6 +89,7 @@ services:
       IMAP_USER: ${IMAP_USER:-}
       IMAP_PASS: ${IMAP_PASS:-}
       OSRM_URL: ${OSRM_URL:-}
+      OSRM_CAR_URL: ${OSRM_CAR_URL:-}
       ADDRESS_DIRECTORY_URL: ${ADDRESS_DIRECTORY_URL:-}
     volumes:
       - ./branding:/branding:ro
@@ -119,6 +120,23 @@ services:
       - "traefik.http.middlewares.zopf-dev-api-ratelimit.ratelimit.period=1s"
       - "traefik.http.middlewares.zopf-dev-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow"
       - "traefik.http.services.zopf-dev-api.loadbalancer.server.port=4000"
+
+  # Road network for the route planning, only with COMPOSE_PROFILES=osrm (osrm/entrypoint.sh).
+  osrm:
+    build:
+      context: ./osrm
+    profiles: ["osrm"]
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      OSRM_BBOX: ${OSRM_BBOX:-}
+      OVERPASS_URL: ${OVERPASS_URL:-}
+    volumes:
+      - osrm_data_dev:/data
+    networks:
+      - app
+      - osrm
 
   frontend:
     build:
@@ -177,9 +195,13 @@ networks:
   app:
     driver: bridge
     internal: true
+  # Way out for the osrm container only (loads its map data once).
+  osrm:
+    driver: bridge
   proxy:
     name: ${PROXY_NETWORK:-zopf_dev_proxy}
     external: true
 
 volumes:
   postgres_data_dev:
+  osrm_data_dev:

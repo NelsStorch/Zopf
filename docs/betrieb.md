@@ -70,6 +70,23 @@ Im Admin bei der Aktion: «Adressen importieren». Das Backend lädt das amtlich
 - `ADDRESS_DIRECTORY_URL` zeigt bei Bedarf auf einen eigenen Spiegel, `ADDRESS_DIRECTORY_FILE` auf ein ZIP im Container (ohne Download).
 - Für Adressen, die im Verzeichnis fehlen, fragt das Backend beim Bestellen einmal den SearchServer von geo.admin.ch (nur die Adresse, nie Name oder E-Mail). Findet er nichts, setzt das OK den Pin von Hand.
 
+## Reihenfolge nach echten Wegen (OSRM)
+
+Ohne OSRM ordnet die App die Stopps nach Luftlinie. Mit dem mitgelieferten Container `osrm` (Ordner `osrm/`) zählt der echte Weg, zu Fuss und mit dem Auto. In der `.env`:
+
+```
+COMPOSE_PROFILES=osrm
+OSRM_URL=http://osrm:5000
+OSRM_CAR_URL=http://osrm:5001
+OSRM_BBOX=<Süd>,<West>,<Nord>,<Ost>
+```
+
+- `OSRM_BBOX` ist ein Rechteck in Grad (WGS84) um Liefergebiet und Startpunkte, mit 1 bis 2 km Rand. Liegt ein Stopp mehr als 500 m neben jedem bekannten Weg, rechnet die App für diese Route mit Luftlinie.
+- Beim ersten Start lädt der Container das Wegnetz des Ausschnitts von OpenStreetMap (Overpass API; hinaus geht nur der Ausschnitt, nie eine Adresse) und bereitet es auf. Bei etwa 13 × 13 km dauerte das im Test rund eine Minute, danach brauchte er rund 50 MB Arbeitsspeicher und 50 MB Platz. Später startet er ohne Internet aus dem Volume.
+- Ein anderer Ausschnitt wird automatisch neu geladen. Für aktuelle Kartendaten das Volume löschen und den Container neu starten.
+- Fällt der Container aus, plant die App mit Luftlinie weiter; schon berechnete Routen bleiben.
+- Daten © OpenStreetMap-Mitwirkende (ODbL).
+
 ## Mails
 
 Versand über SMTP (`SMTP_*`, wie im Cevi-Laden). Was der Server nicht annimmt, wartet im Postausgang (`outbox_mails`) und wird nach 5 und 15 Minuten, 1, 4 und 12 Stunden erneut versucht; nach 14 Tagen räumt die Aufbewahrung auf. Ohne `SMTP_HOST` schreibt eine Test- oder lokale Installation (`MAIL_ENV_LABEL` gesetzt) die Mails samt Links ins Backend-Log, die Produktion warnt nur.

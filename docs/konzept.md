@@ -91,7 +91,9 @@ Das OK gibt die Anzahl Routen ein. Zwei Verfahren, wählbar:
 | Verfahren | Braucht | Ergebnis |
 | --- | --- | --- |
 | **Standard** | nichts | Ausgeglichenes k-Means nach Luftlinie (Routen etwa gleich viele *Zöpfe*, nicht nur Stopps). Innerhalb der Route Reihenfolge per Nearest-Neighbour + 2-opt. Gut für Dorf/Quartier, zu Fuss oder mit dem Velo. |
-| **Mit Strassennetz** | `OSRM_URL` gesetzt (eigener OSRM-Container, CH-Extrakt) | Wie oben, Reihenfolge mit echten Fuss-/Velo-/Autodistanzen. Ohne die Variable ist die Option ausgeblendet. |
+| **Mit Strassennetz** | `OSRM_URL` (zu Fuss) und `OSRM_CAR_URL` (Auto), z. B. der mitgelieferte OSRM-Container | Gruppen wie oben, Reihenfolge nach echten Wegen: zu Fuss nach Distanz, mit dem Auto nach Fahrzeit (inkl. Einbahnen). Unnötige Wechsel zwischen Parallelstrassen werden seltener, weil der Umweg um den Block zählt. Fehlt der Server oder liegt ein Stopp ausserhalb seines Gebiets, gilt die Luftlinie. |
+
+Pro Route wählbar: **zu Fuss** (Standard) oder **mit dem Auto**. Ein Wechsel berechnet die Reihenfolge der Route neu; «Navigation» in der Lieferansicht öffnet die Karten-App im passenden Modus.
 
 Beliebig viele **Startpunkte** pro Aktion (Backstube, Treffpunkte), je mit Name und Adresse aus dem Verzeichnis oder von Hand (Lage per geo.admin.ch). Jede Route startet bei einem davon. Danach von Hand: Stopp auf der Karte oder in der Liste anklicken und einer Route zuweisen, Reihenfolge mit Pfeilen ändern oder pro Route neu berechnen lassen, Routen umbenennen, Farbe, Leitende als Text, Startpunkt wählen. Automatisch planen ersetzt alle Routen und geht nur, solange noch keine an ein Lieferteam übergeben ist. Der Ausgleich gilt mit 15 % Spielraum; was danach noch ungleich ist, wird von Hand verschoben. Karte: Leaflet (npm, kein CDN) mit swisstopo-Kacheln. Bestellungen ohne Koordinate («Adresse prüfen») werden zuerst angezeigt; das OK setzt den Pin von Hand.
 
@@ -138,7 +140,7 @@ Beträge in Rappen (`Int`). Übersicht, die Wahrheit steht in `apps/backend/pris
 | `addresses` | Importiertes Adressverzeichnis: Strasse, Nummer, PLZ, Ort, Koordinaten |
 | `orders` | Bestellung: Nummer, Status, Kontakt, Adresse + Koordinate + Herkunft, Bemerkung, Zahlungsart/-status, Lieferstatus, Route + Reihenfolge, Opt-in, Sprache, Total, Token-Hashes |
 | `order_items` | Positionen mit Namen und Preis zum Zeitpunkt der Bestellung |
-| `routes` | Route: Name, Farbe, Leitende, Reihenfolge, Token-Hash, Freigabe |
+| `routes` | Route: Name, Farbe, Leitende, Fortbewegung (zu Fuss/Auto), Reihenfolge, Token-Hash, Freigabe |
 | `delivery_events` | Protokoll jeder Änderung aus der Lieferansicht (idempotent per Client-ID) |
 | `reminder_contacts` | Opt-in für das Folgejahr: E-Mail, Sprache, bestätigt, Abmelde-Token |
 | `order_mail_logs` | Welche Mail wann an welche Bestellung ging (Bestätigung, Rechnung, Erinnerung) |
@@ -159,7 +161,7 @@ Beträge in Rappen (`Int`). Übersicht, die Wahrheit steht in `apps/backend/pris
 | `CONTACT_EMAIL`, `LEGAL_IMPRINT_URL`, `LEGAL_POSTAL_ADDRESS` | Kontakt, Impressum, Postadresse |
 | `PAYMENT_IBAN`, `PAYMENT_CREDITOR_*`, `PAYMENT_MESSAGE`, `TWINT_QR_PAYLOAD` | Konto und TWINT |
 | `SMTP_*`, `IMAP_*`, `MAIL_ENV_LABEL` | Mailversand wie im Cevi-Laden |
-| `OSRM_URL` | Optional: Routing mit Strassennetz |
+| `OSRM_URL`, `OSRM_CAR_URL`, `OSRM_BBOX` | Optional: Reihenfolge nach echten Wegen (zu Fuss, Auto) und Kartenausschnitt des OSRM-Containers |
 | `PERSONAL_DATA_RETENTION_MONTHS` | Aufbewahrung (Standard 24) |
 
 Alle Variablen mit Erklärung: `.env.example`.
@@ -176,9 +178,10 @@ Alle Variablen mit Erklärung: `.env.example`.
 8. **Routenblatt** mit QR-Code zum geheimen Link, Übergabe an das Lieferteam, lesende Routenansicht. ✅
 9. **Lieferansicht** mit Offline-Sync, TWINT-QR auf dem Bildschirm, Fortschritt im Admin. ✅
 10. **Erinnerung im Folgejahr**: Vorschau, Testmail, Versand im Hintergrund, Abmelden, Löschung 90 Tage danach. ✅
-11. **camt.054-Abgleich** im Admin (Vorschau, dann buchen). ✅ OSRM ist schon eingebaut (`OSRM_URL`).
+11. **camt.054-Abgleich** im Admin (Vorschau, dann buchen). ✅
 12. **Mehrere Backend-Instanzen**: Hintergrundjobs über Leases in der DB (je Job läuft genau eine Instanz), Erinnerungsversand als Lauf in der DB (übersteht Neustarts, nie doppelt), Login-Sperre in der DB, `/api/live` für die Liveness-Probe. ✅
 13. **Höchstmenge pro Grösse** (bestätigte und unbestätigte Bestellungen zählen; Anzeige «Nur noch X» / «Ausverkauft»). ✅
 14. **Mails am Liefertag**: «Nicht angetroffen» (Standard an, mit Notiz des Teams) und Dankesmail «Geliefert» (Standard aus), in den Einstellungen schaltbar, je Bestellung höchstens einmal. ✅
 15. **Abschluss-Übersicht**: Eingang nach Zahlungsart und Vergleich mit der vorherigen Aktion. ✅
-16. **Tests**: Integrationstests gegen PostgreSQL und ein Browsertest (Playwright) für den Hauptablauf, beide in der CI. ✅
+16. **OSRM-Container** mit Kartenausschnitt des Liefergebiets, pro Route zu Fuss (Standard) oder mit dem Auto. ✅
+17. **Tests**: Integrationstests gegen PostgreSQL und ein Browsertest (Playwright) für den Hauptablauf, beide in der CI. ✅

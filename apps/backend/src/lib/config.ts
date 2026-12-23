@@ -1,3 +1,4 @@
+import type { TravelMode } from '@zopf/shared';
 import { getBrandConfig, getSettings } from './settings.js';
 
 /**
@@ -58,8 +59,9 @@ export const config = {
     return env('TWINT_QR_PAYLOAD') ?? null;
   },
 
-  get osrmUrl(): string | null {
-    return env('OSRM_URL') ?? null;
+  /** OSRM server per way of travelling (one server knows one profile only); null = straight lines. */
+  osrmUrl(mode: TravelMode): string | null {
+    return env(mode === 'CAR' ? 'OSRM_CAR_URL' : 'OSRM_URL') ?? null;
   },
 
   get retentionMonths(): number {

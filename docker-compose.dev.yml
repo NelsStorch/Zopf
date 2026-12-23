@@ -81,6 +81,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       MAIL_ENV_LABEL: ${MAIL_ENV_LABEL:-LOCAL}
       MAIL_PACING_MS: ${MAIL_PACING_MS:-1500}
+      OSRM_URL: ${OSRM_URL:-}
+      OSRM_CAR_URL: ${OSRM_CAR_URL:-}
     ports:
       - "127.0.0.1:${PORT_API:-4000}:4000"
     depends_on:
@@ -93,6 +95,23 @@ services:
     networks:
       - db
       - app
+
+  # Road network for the route planning, only with COMPOSE_PROFILES=osrm (osrm/entrypoint.sh).
+  osrm:
+    build:
+      context: ./osrm
+    profiles: ["osrm"]
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      OSRM_BBOX: ${OSRM_BBOX:-}
+      OVERPASS_URL: ${OVERPASS_URL:-}
+    volumes:
+      - osrm_local_data:/data
+    networks:
+      - app
+      - osrm
 
   frontend:
     build:
@@ -122,6 +141,8 @@ services:
 networks:
   db:
   app:
+  osrm:
 
 volumes:
   postgres_local_data:
+  osrm_local_data:

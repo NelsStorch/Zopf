@@ -6,9 +6,12 @@
  * 2. sequence: per route, nearest neighbour from the start point, improved with
  *    2-opt. The route is open (it does not return to the start).
  *
- * Distances are straight lines (haversine) unless a distance matrix is given,
- * e.g. from an own OSRM server (see osrmMatrix).
+ * Distances are straight lines (haversine) unless a matrix is given, e.g. from an
+ * own OSRM server (see osrmMatrix). That one may differ per direction (one-way
+ * streets).
  */
+
+import type { TravelMode } from '@zopf/shared';
 
 export interface Point {
   lat: number;
@@ -132,16 +135,28 @@ export function sequence(count: number, dist: Distance): number[] {
     path.push(best);
     left.delete(best);
   }
-  // 2-opt on the open path (index 0, the start, stays fixed).
+  // 2-opt on the open path (index 0, the start, stays fixed). Turning a section
+  // around also changes its own length when the way back differs (one-way streets),
+  // so keep running sums in both directions.
+  const forth = new Array<number>(path.length).fill(0);
+  const back = new Array<number>(path.length).fill(0);
+  const measure = () => {
+    for (let i = 1; i < path.length; i++) {
+      forth[i] = forth[i - 1] + dist(path[i - 1], path[i]);
+      back[i] = back[i - 1] + dist(path[i], path[i - 1]);
+    }
+  };
+  measure();
   let improved = true;
   for (let round = 0; improved && round < 50; round++) {
     improved = false;
     for (let i = 1; i < path.length - 1; i++) {
       for (let j = i + 1; j < path.length; j++) {
-        const before = dist(path[i - 1], path[i]) + (j + 1 < path.length ? dist(path[j], path[j + 1]) : 0);
-        const after = dist(path[i - 1], path[j]) + (j + 1 < path.length ? dist(path[i], path[j + 1]) : 0);
+        const before = dist(path[i - 1], path[i]) + forth[j] - forth[i] + (j + 1 < path.length ? dist(path[j], path[j + 1]) : 0);
+        const after = dist(path[i - 1], path[j]) + back[j] - back[i] + (j + 1 < path.length ? dist(path[i], path[j + 1]) : 0);
         if (after + 1e-6 < before) {
           path.splice(i, j - i + 1, ...path.slice(i, j + 1).reverse());
+          measure();
           improved = true;
         }
       }
@@ -152,23 +167,36 @@ export function sequence(count: number, dist: Distance): number[] {
 
 export { pathLength };
 
+/** Further than this from the nearest known road: outside the server's map area. */
+const MAX_SNAP_METERS = 500;
+
 /**
- * Walking distances from an own OSRM server (OSRM_URL), for the order within a
- * route. Returns null on any problem; the caller then uses straight lines.
+ * Real ways from an own OSRM server, for the order within a route: metres on foot,
+ * seconds by car (so a fast road beats a short cut through the quarter). Returns
+ * null on any problem, also when a point lies outside the server's map area; the
+ * caller then uses straight lines.
  */
-export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], profile = 'foot'): Promise<Distance | null> {
+export async function osrmMatrix(baseUrl: string, start: Point, stops: Point[], mode: TravelMode = 'FOOT'): Promise<Distance | null> {
   if (stops.length === 0 || stops.length > 300) return null;
   const coords = [start, ...stops].map((p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+  const [profile, annotation] = mode === 'CAR' ? ['driving', 'duration'] : ['foot', 'distance'];
   try {
-    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${profile}/${coords}?annotations=distance`, {
+    const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/table/v1/${profile}/${coords}?annotations=${annotation}`, {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
-    const body = (await res.json()) as { code?: string; distances?: (number | null)[][] };
-    const m = body.distances;
+    const body = (await res.json()) as {
+      code?: string;
+      distances?: (number | null)[][];
+      durations?: (number | null)[][];
+      sources?: ({ distance?: number } | null)[];
+    };
+    const m = mode === 'CAR' ? body.durations : body.distances;
     if (body.code !== 'Ok' || !m) return null;
-    const fallback = straightLine(start, stops);
-    return (a, b) => m[a]?.[b] ?? fallback(a, b);
+    if (body.sources?.some((s) => (s?.distance ?? 0) > MAX_SNAP_METERS)) return null;
+    // No way between two points: straight line, by car at a walking pace so it comes last.
+    const line = straightLine(start, stops);
+    return (a, b) => m[a]?.[b] ?? line(a, b);
   } catch {
     return null;
   }

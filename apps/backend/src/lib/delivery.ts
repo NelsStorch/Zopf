@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { DeliveryEvent, DeliveryRoute } from '@zopf/shared';
+import type { DeliveryEvent, DeliveryRoute, TravelMode } from '@zopf/shared';
 import { prisma } from './prisma.js';
 import { config } from './config.js';
 import { formatNumber, orderInclude, toSummary } from './orders.js';
@@ -12,6 +12,7 @@ type Route = {
   name: string;
   color: string;
   leaders: string | null;
+  travelMode: TravelMode;
   campaign: { name: string; deliveryDate: Date; deliveryTimeText: string | null };
   depot: { name: string; street: string; houseNumber: string; zip: string; city: string; lat: number | null; lng: number | null } | null;
 };
@@ -25,7 +26,7 @@ export async function deliveryRoute(route: Route): Promise<DeliveryRoute> {
   });
   const depot = route.depot;
   return {
-    route: { name: route.name, color: route.color, leaders: route.leaders },
+    route: { name: route.name, color: route.color, leaders: route.leaders, travelMode: route.travelMode },
     campaign: {
       name: route.campaign.name,
       deliveryDate: route.campaign.deliveryDate.toISOString().slice(0, 10),

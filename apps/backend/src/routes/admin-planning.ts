@@ -72,10 +72,14 @@ export async function adminPlanningRoutes(app: FastifyInstance) {
     const { id } = IdParams.parse(request.params);
     const input = RouteInputSchema.parse(request.body);
     return handle(reply, async () => {
-      const campaignId = await routeCampaign(id);
+      const before = await prisma.route.findUnique({ where: { id }, select: { campaignId: true, travelMode: true } });
+      if (!before) throw new PlanningError('not_found', 404);
+      const { campaignId } = before;
       if (input.depotId !== null && !(await prisma.depot.findFirst({ where: { id: input.depotId, campaignId } })))
         throw new PlanningError('not_found', 404);
       await prisma.route.update({ where: { id }, data: input });
+      // Another way of travelling means other roads: the old order no longer fits.
+      if (input.travelMode && input.travelMode !== before.travelMode) await optimizeRoute(id);
       return campaignId;
     });
   });

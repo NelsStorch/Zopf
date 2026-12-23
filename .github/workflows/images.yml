@@ -30,6 +30,10 @@ jobs:
           - name: frontend
             dockerfile: apps/web/Dockerfile
             build_args: "INTERNAL_API_URL=http://backend:4000"
+          - name: osrm
+            context: osrm
+            dockerfile: osrm/Dockerfile
+            build_args: ""
 
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +58,7 @@ jobs:
       - name: Build & Push zopf-${{ matrix.name }}
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.context || '.' }}
           file: ${{ matrix.dockerfile }}
           target: runner
           push: true
@@ -98,7 +102,7 @@ jobs:
           tag = "${TAG}"
           with open(path, "r", encoding="utf-8") as f:
               src = f.read()
-          for repo in ("ghcr.io/nelsstorch/zopf-backend", "ghcr.io/nelsstorch/zopf-frontend"):
+          for repo in ("ghcr.io/nelsstorch/zopf-backend", "ghcr.io/nelsstorch/zopf-frontend", "ghcr.io/nelsstorch/zopf-osrm"):
               src, _ = re.subn(re.escape(repo) + r":[A-Za-z0-9._-]+", f"{repo}:{tag}", src)
           with open(path, "w", encoding="utf-8", newline="\n") as f:
               f.write(src)
@@ -123,7 +127,7 @@ jobs:
           tag = "${TAG}"
           with open(path, "r", encoding="utf-8") as f:
               src = f.read()
-          for repo in ("ghcr.io/nelsstorch/zopf-backend", "ghcr.io/nelsstorch/zopf-frontend"):
+          for repo in ("ghcr.io/nelsstorch/zopf-backend", "ghcr.io/nelsstorch/zopf-frontend", "ghcr.io/nelsstorch/zopf-osrm"):
               src, _ = re.subn(re.escape(repo) + r":[A-Za-z0-9._-]+", f"{repo}:{tag}", src)
           with open(path, "w", encoding="utf-8", newline="\n") as f:
               f.write(src)

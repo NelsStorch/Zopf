@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatChf, formatDate, translator, type DeliveryEvent, type DeliveryRoute, type Locale } from '@zopf/shared';
+import { formatChf, formatDate, translator, type DeliveryEvent, type DeliveryRoute, type Locale, type TravelMode } from '@zopf/shared';
 import { applyLocal, loadQueue, loadRoute, newEvent, saveQueue, saveRoute } from './offline-store';
 import { TwintDialog } from './TwintDialog';
 
@@ -196,6 +196,7 @@ export function DeliveryApp({
             key={stop.orderId}
             stop={stop}
             color={route.route.color}
+            travelMode={route.route.travelMode}
             isNext={stop.orderId === next?.orderId}
             locale={locale}
             twint={!!route.twintPayload}
@@ -221,6 +222,7 @@ export function DeliveryApp({
 function StopCard({
   stop,
   color,
+  travelMode,
   isNext,
   locale,
   twint,
@@ -231,6 +233,8 @@ function StopCard({
 }: {
   stop: Stop;
   color: string;
+  /** Missing in routes a phone cached before this existed. */
+  travelMode?: TravelMode;
   isNext: boolean;
   locale: Locale;
   twint: boolean;
@@ -347,7 +351,7 @@ function StopCard({
       <div className="flex flex-wrap gap-2 text-sm">
         {stop.lat !== null && stop.lng !== null && (
           <a
-            href={`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}&travelmode=${travelMode === 'CAR' ? 'driving' : 'walking'}`}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-lg border border-zinc-300 px-3 py-1.5 dark:border-zinc-700"

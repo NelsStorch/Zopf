@@ -290,6 +290,12 @@ model OrderItem {
 
 // ---------------------------------------------------------------- routes
 
+// How the delivery team moves; decides which road network orders the stops.
+enum TravelMode {
+  FOOT
+  CAR
+}
+
 model Route {
   id              Int       @id @default(autoincrement())
   campaignId      Int
@@ -298,6 +304,7 @@ model Route {
   leaders         String?
   sortOrder       Int       @default(0)
   depotId         Int?
+  travelMode      TravelMode @default(FOOT)
   // Secret link for the delivery team (hash only). Rotating it ends the old link.
   accessTokenHash String?   @unique
   // The link works from releasedAt until two days after the delivery date.

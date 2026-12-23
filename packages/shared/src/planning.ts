@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
+/** How a delivery team moves. One-way streets and motorways only matter by car. */
+export const TRAVEL_MODES = ['FOOT', 'CAR'] as const;
+export type TravelMode = (typeof TRAVEL_MODES)[number];
+
 export const AutoPlanSchema = z.object({
   /** How many routes (delivery teams). */
   count: z.number().int().min(1).max(40),
@@ -20,6 +24,8 @@ export const RouteInputSchema = z.object({
     .nullish()
     .transform((v) => (v ? v : null)),
   depotId: z.number().int().positive().nullable(),
+  /** Left out = unchanged. A change puts the stops in order again. */
+  travelMode: z.enum(TRAVEL_MODES).optional(),
 });
 export type RouteInput = z.infer<typeof RouteInputSchema>;
 
@@ -85,6 +91,7 @@ export interface PlanningRoute {
   color: string;
   leaders: string | null;
   depotId: number | null;
+  travelMode: TravelMode;
   released: boolean;
   /** Secret link for the delivery team (admin only), null until handed over. */
   link: string | null;
@@ -107,13 +114,13 @@ export interface Planning {
   routes: PlanningRoute[];
   /** All confirmed orders; routeId null = not assigned yet, lat null = needs a pin. */
   stops: PlanningStop[];
-  /** OSRM_URL set: the order within routes uses real walking distances. */
-  roadDistances: boolean;
+  /** Per way of travelling: an OSRM server is set, so the order within routes uses real roads and paths. */
+  roadDistances: Record<TravelMode, boolean>;
 }
 
 /** What the delivery team sees behind the route link. */
 export interface DeliveryRoute {
-  route: { name: string; color: string; leaders: string | null };
+  route: { name: string; color: string; leaders: string | null; travelMode: TravelMode };
   campaign: { name: string; deliveryDate: string; deliveryTimeText: string | null };
   depot: { name: string; address: string; lat: number | null; lng: number | null } | null;
   stops: {

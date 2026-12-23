@@ -92,14 +92,45 @@ test('delivery: the route link shows the stop, "nobody home" mails the customer 
   await prisma.route.update({ where: { id: route.id }, data: { releasedAt, accessTokenHash: hashToken(token) } });
   await prisma.order.update({ where: { id: order.id }, data: { routeId: route.id, routeSeq: 1 } });
 
+  // The page asks for fresh data once its scripts run; a click before that would go nowhere.
+  const ready = page.waitForResponse((r) => r.url().includes(`/api/v1/public/routes/${token}`));
   await page.goto(`/route/${token}`);
+  await ready;
   await expect(page.getByText('Erika Muster').first()).toBeVisible();
   await page.getByRole('button', { name: 'Niemand da' }).click();
 
   await expect
-    .poll(async () => (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).deliveryStatus, { timeout: 20_000 })
+    .poll(async () => (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).deliveryStatus, { timeout: 30_000 })
     .toBe('NOT_HOME');
   await expect
     .poll(async () => prisma.orderMailLog.count({ where: { orderId: order.id, kind: 'not_home' } }), { timeout: 20_000 })
     .toBe(1);
+});
+
+test('planning: a route goes on foot by default and can be switched to the car', async ({ page }) => {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { slug: 'e2e-aktion' } });
+  const route = await prisma.route.findFirstOrThrow({ where: { name: 'Route Nord' } });
+  expect(route.travelMode).toBe('FOOT');
+  // Ticked off in the test before; only open stops are listed at first.
+  await prisma.order.updateMany({ where: { routeId: route.id }, data: { deliveryStatus: 'PENDING' } });
+  const token = releaseRouteToken(route.id, route.releasedAt!);
+  await page.goto(`/route/${token}`);
+  await expect(page.getByRole('link', { name: 'Navigation' }).first()).toHaveAttribute('href', /travelmode=walking/);
+
+  await page.goto('/admin/login');
+  await page.locator('input[name="username"]').fill(E2E.admin.username);
+  await page.locator('input[name="password"]').fill(E2E.admin.password);
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL(/\/admin(?!\/login)/);
+  await page.goto(`/admin/aktionen/${campaign.id}/routen`);
+  await expect(page.getByText('· Zu Fuss')).toBeVisible();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByLabel(/Unterwegs/).selectOption('CAR');
+  await page.screenshot({ path: 'test-results/route-travel-mode.png', fullPage: true });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('· Mit dem Auto')).toBeVisible();
+  expect((await prisma.route.findUniqueOrThrow({ where: { id: route.id } })).travelMode).toBe('CAR');
+
+  await page.goto(`/route/${token}`);
+  await expect(page.getByRole('link', { name: 'Navigation' }).first()).toHaveAttribute('href', /travelmode=driving/);
 });

@@ -2,7 +2,16 @@
 
 import Link from 'next/link';
 import { type FormEvent, useMemo, useState } from 'react';
-import { formatChf, translator, type Locale, type Planning, type PlanningRoute, type PlanningStop, type RouteInput } from '@zopf/shared';
+import {
+  formatChf,
+  translator,
+  type Locale,
+  type Planning,
+  type PlanningRoute,
+  type PlanningStop,
+  type RouteInput,
+  type TravelMode,
+} from '@zopf/shared';
 import { api, errorMessage, type ApiResult } from '@/lib/client';
 import { type MapFocus, PlanningMap } from './PlanningMap';
 import { RouteHandover } from './RouteHandover';
@@ -47,6 +56,9 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
   const totalPieces = planning.stops.reduce((sum, s) => sum + s.pieces, 0);
   const totalOpenRappen = planning.stops.reduce((sum, s) => sum + s.openRappen, 0);
   const anyReleased = planning.routes.some((r) => r.released);
+  // Ways of travelling in use (a new route goes on foot); without a server for one, its order is by straight line.
+  const modes: TravelMode[] = planning.routes.length > 0 ? planning.routes.map((r) => r.travelMode) : ['FOOT'];
+  const roadsEverywhere = modes.every((m) => planning.roadDistances[m]);
   const releasedCount = planning.routes.filter((r) => r.released).length;
 
   const stopsOf = useMemo(() => {
@@ -107,6 +119,7 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
       color: editColor || route.color,
       leaders: String(form.get('leaders') ?? ''),
       depotId: depot ? Number(depot) : null,
+      travelMode: form.get('travelMode') === 'CAR' ? 'CAR' : 'FOOT',
     };
     if (await run(api(`/api/v1/admin/routes/${route.id}`, 'PUT', input))) setEditing(null);
   }
@@ -175,7 +188,7 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
         <div className="rounded-2xl border border-stone-200/90 bg-white p-4 shadow-2xs">
           <span className="text-xs font-semibold text-stone-500">{isEn ? 'Collect at door' : 'An Haustür offen'}</span>
           <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-stone-950">{chf(totalOpenRappen)}</p>
-          <span className="text-[11px] text-stone-500">{t(planning.roadDistances ? 'planning.roadOn' : 'planning.roadOff')}</span>
+          <span className="text-[11px] text-stone-500">{t(roadsEverywhere ? 'planning.roadOn' : 'planning.roadOff')}</span>
         </div>
       </div>
 
@@ -581,6 +594,7 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
                         <span>
                           · {route.pieces} {isEn ? 'loaves' : 'Zöpfe'}
                         </span>
+                        <span>· {t(route.travelMode === 'CAR' ? 'planning.modeCar' : 'planning.modeFoot')}</span>
                         <span>· {t('planning.length', { km: (route.lengthMeters / 1000).toFixed(1) })}</span>
                         {route.openRappen > 0 && (
                           <span className="font-semibold text-amber-800">· {t('planning.collect', { amount: chf(route.openRappen) })}</span>
@@ -681,6 +695,13 @@ export function PlanningBoard({ locale, initial }: { locale: Locale; initial: Pl
                                   {d.name}
                                 </option>
                               ))}
+                            </select>
+                          </Field>
+
+                          <Field label={t('planning.travelMode')} hint={t('planning.travelModeHint')}>
+                            <select name="travelMode" defaultValue={route.travelMode} className={inputClass}>
+                              <option value="FOOT">{t('planning.modeFoot')}</option>
+                              <option value="CAR">{t('planning.modeCar')}</option>
                             </select>
                           </Field>
 

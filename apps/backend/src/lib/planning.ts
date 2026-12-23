@@ -1,4 +1,4 @@
-import type { Planning, PlanningRoute, PlanningStop } from '@zopf/shared';
+import type { Planning, PlanningRoute, PlanningStop, TravelMode } from '@zopf/shared';
 import { prisma } from './prisma.js';
 import { config } from './config.js';
 import { formatNumber } from './orders.js';
@@ -79,6 +79,7 @@ export async function loadPlanning(campaignId: number): Promise<Planning | null>
       color: r.color,
       leaders: r.leaders,
       depotId: r.depotId,
+      travelMode: r.travelMode,
       released: r.releasedAt !== null,
       link: routeLink(r),
       stops: own.length,
@@ -103,14 +104,14 @@ export async function loadPlanning(campaignId: number): Promise<Planning | null>
     })),
     routes,
     stops,
-    roadDistances: config.osrmUrl !== null,
+    roadDistances: { FOOT: config.osrmUrl('FOOT') !== null, CAR: config.osrmUrl('CAR') !== null },
   };
 }
 
-/** Walking distances from OSRM when configured, straight lines otherwise. */
-async function distances(start: Point, stops: Point[]): Promise<Distance> {
-  const url = config.osrmUrl;
-  return (url && (await osrmMatrix(url, start, stops))) || straightLine(start, stops);
+/** Real roads and paths from OSRM when configured for this way of travelling, straight lines otherwise. */
+async function distances(start: Point, stops: Point[], mode: TravelMode): Promise<Distance> {
+  const url = config.osrmUrl(mode);
+  return (url && (await osrmMatrix(url, start, stops, mode))) || straightLine(start, stops);
 }
 
 /**
@@ -137,7 +138,7 @@ export async function optimizeRoute(routeId: number): Promise<void> {
             };
             return withPoint.reduce((far, o) => (haversine(o, c) > haversine(far, c) ? o : far));
           })();
-    const dist = await distances(start, withPoint);
+    const dist = await distances(start, withPoint, route.travelMode);
     ordered = sequence(withPoint.length, dist).map((i) => withPoint[i]);
   }
   await prisma.$transaction(
