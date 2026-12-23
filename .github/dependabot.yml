@@ -12,6 +12,6 @@ updates:
     schedule:
       interval: monthly
   - package-ecosystem: docker
-    directories: [/apps/backend, /apps/web]
+    directories: [/apps/backend, /apps/web, /osrm]
     schedule:
       interval: monthly
