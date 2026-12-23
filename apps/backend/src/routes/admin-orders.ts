@@ -156,7 +156,8 @@ export async function adminOrderRoutes(app: FastifyInstance) {
       const { contentBase64, productName, apply } = OrderImportSchema.parse(request.body);
       try {
         const result = await importOrders(id, Buffer.from(contentBase64, 'base64'), productName, apply, request.log);
-        if (result.applied) await audit(request, 'orders_imported', 'campaign', id, { orders: result.orders }, request.auth.id);
+        if (result.applied)
+          await audit(request, 'orders_imported', 'campaign', id, { orders: result.orders, updated: result.updated }, request.auth.id);
         return result;
       } catch (err) {
         if (err instanceof ImportError) return reply.status(err.code === 'not_found' ? 404 : 409).send({ error: err.code });

@@ -66,7 +66,7 @@ Danach: Mail mit **Bestätigungslink**. Erst der Klick macht die Bestellung gül
 
 **Persönlicher Link** (`/bestellung/<token>`): Bestellung ansehen, bis Bestellschluss ändern oder stornieren, Rechnung herunterladen. Der Token steht nur gehasht in der DB; «Link erneut senden» erzeugt einen neuen. Jede Änderung erzeugt eine neue Rechnung (gleiche Nummer, neuer Betrag) und eine Mail.
 
-**Bestellungen aus einer Liste**: Für Dinge, die nur noch verteilt werden müssen, übernimmt der Admin im Entwurf eine CSV (Name, Strasse, Hausnummer, PLZ, Ort, Grösse, Anzahl, Gruppe, Bemerkung; UTF-8 oder Windows-1252). Zuerst eine Vorschau mit den Zeilen, die nicht passen, dann übernehmen: ohne E-Mail und Preis, pro Gruppe eine Route mit dem nächsten Startpunkt; ohne Gruppe bleibt die Bestellung «nicht zugeteilt». Schon vorhandene (gleicher Name, gleiche Adresse) werden ausgelassen. Ein Entwurf ist nie öffentlich sichtbar.
+**Bestellungen aus einer Liste**: Für Dinge, die nur noch verteilt werden müssen, übernimmt der Admin im Entwurf eine CSV (Name, Strasse, Hausnummer, PLZ, Ort, Artikel, Grösse, Anzahl, Gruppe, Bemerkung; UTF-8 oder Windows-1252). Zuerst eine Vorschau mit den Zeilen, die nicht passen, dann übernehmen: ohne E-Mail und Preis, pro Gruppe eine Route mit dem nächsten Startpunkt; ohne Gruppe bleibt die Bestellung «nicht zugeteilt». Schon vorhandene (gleicher Name, gleiche Adresse) übernehmen Artikel, Grösse und Anzahl aus der Liste und behalten Route und Kartenpunkt. Ein Entwurf ist nie öffentlich sichtbar.
 
 ### 3. Zahlung
 

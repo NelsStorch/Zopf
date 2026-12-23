@@ -709,10 +709,11 @@ export const de = {
 
   'import.title': 'Bestellungen aus einer Liste',
   'import.intro':
-    'CSV mit den Spalten Name, Strasse, Hausnummer, PLZ, Ort, Grösse, Anzahl, Gruppe, Bemerkung. Pro Gruppe entsteht eine Route. Nur im Entwurf möglich.',
+    'CSV mit den Spalten Name, Strasse, Hausnummer, PLZ, Ort, Artikel, Grösse, Anzahl, Gruppe, Bemerkung. Pro Gruppe entsteht eine Route. Eine korrigierte Liste passt Artikel, Grösse und Anzahl an. Nur im Entwurf möglich.',
   'import.product': 'Artikel',
   'import.choose': 'Liste wählen',
-  'import.preview': '{orders} Bestellungen mit {pieces} Stück. Schon vorhanden: {skipped}.',
+  'import.preview': '{orders} Bestellungen mit {pieces} Stück. Angepasst: {updated}. Unverändert: {skipped}.',
+  'import.products': 'Artikel: {products}',
   'import.groups': 'Routen: {groups}',
   'import.problems': '{count} Zeilen werden ausgelassen:',
   'import.line': 'Zeile {line}',
@@ -720,7 +721,7 @@ export const de = {
   'import.reason.address': 'Adresse unvollständig',
   'import.reason.quantity': 'Anzahl ungültig',
   'import.apply': '{count} Bestellungen übernehmen',
-  'import.done': '{count} Bestellungen übernommen. Ohne Kartenpunkt: {without}.',
+  'import.done': '{count} Bestellungen übernommen, {updated} angepasst. Ohne Kartenpunkt: {without}.',
   'error.import_columns': 'In der Liste fehlen Spalten. Nötig sind Name, Strasse, PLZ und Ort.',
   'error.import_too_many': 'Die Liste hat zu viele Zeilen (höchstens 1000).',
   'error.import_draft_only': 'Listen lassen sich nur in eine Aktion im Entwurf übernehmen.',

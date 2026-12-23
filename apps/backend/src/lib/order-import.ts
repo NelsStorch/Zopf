@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
+import type { Prisma } from '@prisma/client';
 import type { ImportProblem, OrderImportResult } from '@zopf/shared';
 import { prisma } from './prisma.js';
 import { geocodeAddress } from './geocode.js';
@@ -28,6 +29,7 @@ const COLUMNS = {
   houseNumber: ['hausnummer', 'nr', 'nummer', 'house number'],
   zip: ['plz', 'postleitzahl', 'zip'],
   city: ['ort', 'wohnort', 'city'],
+  product: ['artikel', 'produkt', 'product', 'item'],
   size: ['grosse', 'groesse', 'schuhgrosse', 'schuhgroesse', 'size'],
   quantity: ['anzahl', 'menge', 'quantity'],
   group: ['gruppe', 'abteilung', 'route', 'group'],
@@ -43,8 +45,10 @@ export interface ImportRow {
   houseNumber: string;
   zip: string;
   city: string;
-  size: string;
-  quantity: number;
+  /** null = not in the list: new orders get the default, existing ones keep theirs. */
+  product: string | null;
+  size: string | null;
+  quantity: number | null;
   group: string | null;
   phone: string | null;
   notes: string | null;
@@ -103,11 +107,11 @@ export function readImport(file: Buffer): { rows: ImportRow[]; problems: ImportP
     const get = (key: Column, max: number) => (index[key] < 0 ? '' : (cells[index[key]] ?? '')).slice(0, max);
     const line = i + 2;
     const name = get('name', 120) || `${get('firstName', 60)} ${get('lastName', 59)}`.trim();
-    const quantity = get('quantity', 10) === '' ? 1 : Number(get('quantity', 10));
+    const quantity = get('quantity', 10) === '' ? null : Number(get('quantity', 10));
     const problem = (reason: ImportProblem['reason']) => problems.push({ line, name, reason });
     if (!name) problem('name');
     else if (!get('street', 120) || !/^\d{4}$/.test(get('zip', 10)) || !get('city', 80)) problem('address');
-    else if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) problem('quantity');
+    else if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) problem('quantity');
     else
       rows.push({
         line,
@@ -116,7 +120,8 @@ export function readImport(file: Buffer): { rows: ImportRow[]; problems: ImportP
         houseNumber: get('houseNumber', 20),
         zip: get('zip', 4),
         city: get('city', 80),
-        size: get('size', 60) || '-',
+        product: get('product', 120) || null,
+        size: get('size', 60) || null,
         quantity,
         group: get('group', 80) || null,
         phone: get('phone', 40) || null,
@@ -129,6 +134,12 @@ export function readImport(file: Buffer): { rows: ImportRow[]; problems: ImportP
 const addressKey = (a: { street: string; houseNumber: string; zip: string }) =>
   normalizeForSearch(`${a.street} ${a.houseNumber.replace(/\s+/g, '')} ${a.zip}`);
 const orderKey = (o: { name: string } & Parameters<typeof addressKey>[0]) => `${normalizeForSearch(o.name)}|${addressKey(o)}`;
+
+function groupBy<T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]);
+  return groups;
+}
 
 type Place = { addressId: number | null; lat: number | null; lng: number | null; source: 'DIRECTORY' | 'GEOCODED' | 'NONE' };
 
@@ -148,11 +159,37 @@ async function locate(rows: ImportRow[]): Promise<Map<string, Place>> {
   return places;
 }
 
+const sizeKey = (r: { product: string; size: string }) => JSON.stringify([r.product, r.size]);
+
+/** Finds or makes the products and (free) sizes of the list; sizes end up in natural order (38, 38/39, 40). */
+async function ensureSizes(
+  tx: Prisma.TransactionClient,
+  campaignId: number,
+  wanted: { product: string; size: string }[]
+): Promise<Map<string, number>> {
+  const ids = new Map<string, number>();
+  const products = await tx.product.findMany({ where: { campaignId }, include: { sizes: true } });
+  let sortOrder = Math.max(-1, ...products.map((p) => p.sortOrder)) + 1;
+  for (const [nameDe, rows] of [...groupBy(wanted, (r) => r.product)].sort(([a], [b]) => a.localeCompare(b, 'de'))) {
+    const known = products.find((p) => p.nameDe === nameDe);
+    const productId = known?.id ?? (await tx.product.create({ data: { campaignId, nameDe, sortOrder: sortOrder++ } })).id;
+    const sizes = [...(known?.sizes ?? [])];
+    const missing = [...new Set(rows.map((r) => r.size))].filter((size) => !sizes.some((s) => s.labelDe === size));
+    for (const labelDe of missing) sizes.push(await tx.productSize.create({ data: { productId, labelDe, priceRappen: 0 } }));
+    sizes.sort((a, b) => a.labelDe.localeCompare(b.labelDe, 'de', { numeric: true }));
+    for (const [i, s] of sizes.entries()) {
+      ids.set(sizeKey({ product: nameDe, size: s.labelDe }), s.id);
+      if (missing.length && s.sortOrder !== i) await tx.productSize.update({ where: { id: s.id }, data: { sortOrder: i } });
+    }
+  }
+  return ids;
+}
+
 /**
  * Reads the list and, with `apply`, stores it. Only for drafts: they never show
- * on the public page, so neither do the free sizes made here. Orders that are in
- * already (same name and address) are left out, so a corrected list can be
- * imported again.
+ * on the public page, so neither do the free sizes made here. A corrected list can
+ * be imported again: orders that are in already (same name and address) get the
+ * item, size and quantity of the list, but keep their route and pin.
  */
 export async function importOrders(
   campaignId: number,
@@ -166,21 +203,35 @@ export async function importOrders(
   if (campaign.status !== 'DRAFT') throw new ImportError('import_draft_only');
   const { rows, problems } = readImport(file);
 
-  const existing = await prisma.order.findMany({ where: { campaignId, status: { not: 'CANCELLED' } } });
-  const seen = new Set(existing.map((o) => orderKey({ ...o, name: o.customerName })));
-  const fresh = rows.filter((r) => !seen.has(orderKey(r)));
+  const existing = await prisma.order.findMany({ where: { campaignId, status: { not: 'CANCELLED' } }, include: { items: true } });
+  const seen = groupBy(existing, (o) => orderKey({ ...o, name: o.customerName }));
+  const listed = groupBy(rows, orderKey);
+  const fresh = rows
+    .filter((r) => !seen.has(orderKey(r)))
+    .map((r) => ({ ...r, product: r.product ?? productName, size: r.size ?? '-', quantity: r.quantity ?? 1 }));
+  // Only what an import made (free, one item), and only when it is clear which order is meant.
+  const changed = [...listed].flatMap(([key, [row, ...more]]) => {
+    const [order, ...others] = seen.get(key) ?? [];
+    if (!order || others.length || more.length || order.email || order.totalRappen !== 0 || order.items.length !== 1) return [];
+    const [item] = order.items;
+    const next = { product: row.product ?? item.productName, size: row.size ?? item.sizeLabel, quantity: row.quantity ?? item.quantity };
+    const same = next.product === item.productName && next.size === item.sizeLabel && next.quantity === item.quantity;
+    return same ? [] : [{ itemId: item.id, ...next }];
+  });
   const count = (values: string[]) =>
     [...values.reduce((m, v) => m.set(v, (m.get(v) ?? 0) + 1), new Map<string, number>())].map(([name, orders]) => ({ name, orders }));
   const result: OrderImportResult = {
     orders: fresh.length,
     pieces: fresh.reduce((s, r) => s + r.quantity, 0),
-    skipped: rows.length - fresh.length,
+    updated: changed.length,
+    skipped: rows.length - fresh.length - changed.length,
+    products: count([...fresh, ...changed].map((r) => r.product)),
     groups: count(fresh.flatMap((r) => (r.group ? [r.group] : []))),
     problems,
     applied: false,
     withoutLocation: 0,
   };
-  if (!apply || fresh.length === 0) return result;
+  if (!apply || fresh.length + changed.length === 0) return result;
 
   const places = await locate(fresh);
   const routeIds = await prisma.$transaction(
@@ -190,14 +241,17 @@ export async function importOrders(
       const present = await tx.order.count({ where: { campaignId, status: { not: 'CANCELLED' } } });
       if (present !== existing.length) throw new ImportError('import_changed');
 
-      const product =
-        (await tx.product.findFirst({ where: { campaignId, nameDe: productName } })) ??
-        (await tx.product.create({ data: { campaignId, nameDe: productName } }));
-      const sizes = new Map((await tx.productSize.findMany({ where: { productId: product.id } })).map((s) => [s.labelDe, s.id]));
-      const labels = [...new Set(fresh.map((r) => r.size))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-      for (const [i, labelDe] of labels.entries())
-        if (!sizes.has(labelDe))
-          sizes.set(labelDe, (await tx.productSize.create({ data: { productId: product.id, labelDe, priceRappen: 0, sortOrder: i } })).id);
+      const sizeIds = await ensureSizes(tx, campaignId, [...fresh, ...changed]);
+      for (const c of changed)
+        await tx.orderItem.update({
+          where: { id: c.itemId },
+          data: {
+            productSizeId: sizeIds.get(sizeKey(c))!,
+            productName: c.product,
+            sizeLabel: c.size,
+            quantity: c.quantity,
+          },
+        });
 
       const routes = new Map((await tx.route.findMany({ where: { campaignId } })).map((r) => [r.name, r.id]));
       const located = campaign.depots.filter((d) => d.lat !== null && d.lng !== null) as { id: number; lat: number; lng: number }[];
@@ -251,7 +305,15 @@ export async function importOrders(
             totalRappen: 0,
             routeId: r.group ? routes.get(r.group)! : null,
             items: {
-              create: [{ productSizeId: sizes.get(r.size)!, productName, sizeLabel: r.size, quantity: r.quantity, unitPriceRappen: 0 }],
+              create: [
+                {
+                  productSizeId: sizeIds.get(sizeKey(r))!,
+                  productName: r.product,
+                  sizeLabel: r.size,
+                  quantity: r.quantity,
+                  unitPriceRappen: 0,
+                },
+              ],
             },
           },
         });
@@ -261,6 +323,6 @@ export async function importOrders(
     { timeout: 60_000 }
   );
   for (const id of routeIds) await optimizeRoute(id);
-  log.info({ campaignId, orders: fresh.length }, 'Liste importiert');
+  log.info({ campaignId, orders: fresh.length, updated: changed.length }, 'Liste importiert');
   return { ...result, applied: true, withoutLocation: fresh.filter((r) => places.get(addressKey(r))!.lat === null).length };
 }

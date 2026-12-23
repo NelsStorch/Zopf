@@ -703,10 +703,11 @@ export const en: Record<MessageKey, string> = {
 
   'import.title': 'Orders from a list',
   'import.intro':
-    'CSV with the columns name, street, house number, zip, city, size, quantity, group, notes. Each group becomes a route. Drafts only.',
+    'CSV with the columns name, street, house number, zip, city, item, size, quantity, group, notes. Each group becomes a route. A corrected list updates item, size and quantity. Drafts only.',
   'import.product': 'Item',
   'import.choose': 'Choose list',
-  'import.preview': '{orders} orders with {pieces} pieces. Already there: {skipped}.',
+  'import.preview': '{orders} orders with {pieces} pieces. Updated: {updated}. Unchanged: {skipped}.',
+  'import.products': 'Items: {products}',
   'import.groups': 'Routes: {groups}',
   'import.problems': '{count} lines are left out:',
   'import.line': 'Line {line}',
@@ -714,7 +715,7 @@ export const en: Record<MessageKey, string> = {
   'import.reason.address': 'Address incomplete',
   'import.reason.quantity': 'Invalid quantity',
   'import.apply': 'Take over {count} orders',
-  'import.done': '{count} orders taken over. Without map point: {without}.',
+  'import.done': '{count} orders taken over, {updated} updated. Without map point: {without}.',
   'error.import_columns': 'The list lacks columns. Name, street, zip and city are needed.',
   'error.import_too_many': 'The list has too many lines (1000 at most).',
   'error.import_draft_only': 'Lists can only be taken over into a draft campaign.',

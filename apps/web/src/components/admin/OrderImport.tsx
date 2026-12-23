@@ -37,7 +37,10 @@ export function OrderImport({ locale, campaignId, productName }: { locale: Local
     }
     setPreview(null);
     setContent(null);
-    setNotice({ kind: 'ok', text: t('import.done', { count: result.data.orders, without: result.data.withoutLocation }) });
+    setNotice({
+      kind: 'ok',
+      text: t('import.done', { count: result.data.orders, updated: result.data.updated, without: result.data.withoutLocation }),
+    });
     router.refresh();
   }
 
@@ -75,8 +78,11 @@ export function OrderImport({ locale, campaignId, productName }: { locale: Local
       {preview && content && (
         <div className="space-y-2 text-sm text-stone-800">
           <p className="font-semibold">
-            {t('import.preview', { orders: preview.orders, pieces: preview.pieces, skipped: preview.skipped })}
+            {t('import.preview', { orders: preview.orders, pieces: preview.pieces, updated: preview.updated, skipped: preview.skipped })}
           </p>
+          {preview.products.length > 0 && (
+            <p>{t('import.products', { products: preview.products.map((p) => `${p.name} (${p.orders})`).join(', ') })}</p>
+          )}
           {preview.groups.length > 0 && (
             <p>{t('import.groups', { groups: preview.groups.map((g) => `${g.name} (${g.orders})`).join(', ') })}</p>
           )}
@@ -93,8 +99,12 @@ export function OrderImport({ locale, campaignId, productName }: { locale: Local
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" disabled={busy || preview.orders === 0 || !product.trim()} onClick={() => send(content, true)}>
-              {t('import.apply', { count: preview.orders })}
+            <Button
+              variant="primary"
+              disabled={busy || preview.orders + preview.updated === 0 || !product.trim()}
+              onClick={() => send(content, true)}
+            >
+              {t('import.apply', { count: preview.orders + preview.updated })}
             </Button>
             <Button onClick={() => setPreview(null)}>{t('common.cancel')}</Button>
           </div>

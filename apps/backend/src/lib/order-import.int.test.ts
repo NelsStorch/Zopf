@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from './prisma.js';
 import { importOrders, parseCsv, readImport } from './order-import.js';
+import { bakeryReport } from './reports.js';
 import { directoryAddress, log, openCampaign, resetDb } from '../../test/db.js';
 
 beforeEach(resetDb);
@@ -42,7 +43,7 @@ describe('reading a list', () => {
       expect(rows.map((r) => [r.name, r.size, r.quantity, r.group])).toEqual([
         ['Anna Müller', '42', 1, 'Nord'],
         ['Beat Beispiel', '38/39', 2, 'Nord'],
-        ['Carla Test', '42', 1, 'Süd'],
+        ['Carla Test', '42', null, 'Süd'],
       ]);
       expect(rows[0].notes).toBe('klingeln; dann warten');
       expect(problems).toEqual([{ line: 5, name: 'Ohne Adresse', reason: 'address' }]);
@@ -91,6 +92,43 @@ describe('importing a list', () => {
     // The same list again brings nothing twice.
     expect(await importOrders(campaign.id, file, 'Schuhe', true, log)).toMatchObject({ orders: 0, skipped: 3 });
     expect(await prisma.order.count()).toBe(3);
+  });
+
+  it('updates item and size from a corrected list, but keeps route and pin', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ results: [] })));
+    const campaign = await draft();
+    await importOrders(campaign.id, Buffer.from(LIST), 'Schuhe', true, log);
+    const before = await prisma.order.findMany({ orderBy: { number: 'asc' } });
+    const list = `Name;Strasse;Hausnummer;PLZ;Artikel;Ort;Grösse;Gruppe
+Anna Müller;Musterweg;1;8000;Schuhe orange;Musterstadt;42;Süd
+Beat Beispiel;Musterweg;2;8000;Schuhe violett;Musterstadt;38;Süd
+Carla Test;Fernweg;7;8001;;Anderswo;;
+Dora Neu;Musterweg;2;8000;Schuhe violett;Musterstadt;9;Nord
+`;
+    const preview = await importOrders(campaign.id, Buffer.from(list), 'Egal', false, log);
+    expect(preview).toMatchObject({ orders: 1, updated: 2, skipped: 1, applied: false });
+    expect(preview.products).toEqual([
+      { name: 'Schuhe violett', orders: 2 },
+      { name: 'Schuhe orange', orders: 1 },
+    ]);
+    await importOrders(campaign.id, Buffer.from(list), 'Egal', true, log);
+
+    const orders = await prisma.order.findMany({ orderBy: { number: 'asc' }, include: { items: true } });
+    expect(orders.map((o) => o.items.map((i) => [i.productName, i.sizeLabel, i.quantity]))).toEqual([
+      [['Schuhe orange', '42', 1]],
+      [['Schuhe violett', '38', 2]],
+      [['Schuhe', '42', 1]],
+      [['Schuhe violett', '9', 1]],
+    ]);
+    expect(orders.slice(0, 3).map((o) => [o.routeId, o.lat])).toEqual(before.map((o) => [o.routeId, o.lat]));
+    // The packing list per route: by item, sizes in natural order.
+    const report = await bakeryReport(campaign.id);
+    expect(report?.routes.find((r) => r.name === 'Nord')?.lines.map((l) => [l.productName, l.sizeLabel, l.quantity])).toEqual([
+      ['Schuhe orange', '42', 1],
+      ['Schuhe violett', '9', 1],
+      ['Schuhe violett', '38', 2],
+    ]);
+    expect(await importOrders(campaign.id, Buffer.from(list), 'Egal', true, log)).toMatchObject({ orders: 0, updated: 0, skipped: 4 });
   });
 
   it('only goes into drafts', async () => {

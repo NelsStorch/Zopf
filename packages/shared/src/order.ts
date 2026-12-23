@@ -165,7 +165,7 @@ export const BankFileSchema = z.object({
 /** List of orders (CSV) for a draft; base64 for the same reason. */
 export const OrderImportSchema = z.object({
   contentBase64: z.string().min(1).max(3_000_000),
-  /** What everybody on the list gets; the sizes come from the list. */
+  /** What everybody gets for whom the list names no item; the sizes come from the list. */
   productName: z.string().trim().min(1).max(120),
   /** false: only show what would happen. */
   apply: z.boolean(),
@@ -181,8 +181,11 @@ export interface ImportProblem {
 export interface OrderImportResult {
   orders: number;
   pieces: number;
-  /** Already there (same name and address). */
+  /** Already there (same name and address), with another item, size or quantity in the list. */
+  updated: number;
+  /** Already there and unchanged. */
   skipped: number;
+  products: { name: string; orders: number }[];
   groups: { name: string; orders: number }[];
   problems: ImportProblem[];
   applied: boolean;
